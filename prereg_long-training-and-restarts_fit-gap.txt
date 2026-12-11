@@ -1,0 +1,31 @@
+TASK 4 STEP 2 PRE-REGISTRATION (written before running any Step 2 code)
+Date/time: <fill in real time>
+
+Step 1 result (context): train A1 = +0.2758, test A1 = +0.2289, so rule 1
+applied (fit problem). Step 2 tests whether it is slow optimisation or a
+persistent fit gap.
+
+Design: datasets OrganA, Blood, Path; size 50 per class; models M3, M3P, M3D;
+LR per unit = the LR used in A-lite (from alite_benchmark.csv).
+L1 long training: early stopping off, 10,000 fixed steps, log train/val/test
+   NLL and gradient norm every 250 steps. 3 datasets x 3 models x 5 seeds = 45.
+L2 restarts: standard protocol, same training subset, 5 initialisations.
+   M3 and M3P, 3 datasets x 3 seeds x 5 inits x 2 models = 90.
+L3 lower LR: L1 setting with LR x 0.3 for M3 and M3P,
+   3 datasets x 5 seeds x 2 models = 30.
+Total: 165 runs.
+Built-in check: L1 trajectory up to A-lite's best_step must match A-lite's
+best_val_nll. If it does not, do not trust later results.
+
+Rules:
+D1: at the best-val checkpoint of L1, if M3 - M3P test NLL < 0.05, the penalty
+    is mainly an early-stopping artifact. Narrow the main claim to "under the
+    standard early-stopping protocol".
+D2: if M3's minimum train NLL at 10,000 steps is within 0.05 of M3P's, report
+    "slower optimisation". Otherwise report "persistent fit gap".
+D3: if best-of-5 restarts (selected by train NLL, BOTH models) reduce the
+    M3 - M3P train gap by more than 50%, report "local minima contribute".
+D4 (descriptive only): median gradient norm in the first 500 steps per model.
+D5: if at LR x 0.3 M3's minimum train NLL is within 0.05 of M3P's, the
+    "persistent fit gap" at the default LR is an LR artifact.
+Do not change these rules after seeing results.
