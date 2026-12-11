@@ -1,0 +1,45 @@
+TASK 3 PRE-SPECIFICATION (written before running any Task 3 code)
+Date/time: <fill in real time, e.g. 2026-12-12 01:25 Asia/Dhaka>
+
+Purpose: the 4-topology comparison below is a CONSISTENCY CHECK, because the
+penalties are already known. The real prediction test is Task 6, with new
+topologies and CNOT orders.
+
+Circuit (from followup_sim.py, Cell 6 topology_edges): RY(x) encoding, then
+2 layers. Each layer: RZ.RY on every qubit, then the CNOT list below in this
+order. Finally RY on every qubit, readout Z_i.
+  ring        (0,1), (1,2), (2,3), (3,0)
+  chain       (0,1), (1,2), (2,3)
+  star        (0,1), (0,2), (0,3)
+  all-to-all  (0,1), (0,2), (0,3), (1,2), (1,3), (2,3)
+(control, target)
+
+W1 (primary): push Z_i back through the LAST CNOT block only (CNOT sends
+Z_t to Z_c Z_t), take the Pauli weight of each readout, average over the
+4 qubits. Parameter-free. Identical for unitary and dephased circuits
+(Cor 5.2), so W1 cannot explain the unitary vs dephased gap.
+
+W2 (secondary): average Pauli weight of U^dagger Z_i U for the full circuit
+(RY layer included), 200 random parameter sets uniform in [-pi, pi].
+weight = sum over Paulis of c_P^2 x weight(P), divided by sum of c_P^2;
+RNG seed 2026, 200 draws.
+W2-init: same, with init scale 0.1.
+
+Observed penalties (follow-up A):
+  unitary - product:   ring 0.229, chain 0.141, all 0.131, star 0.026
+  dephased - product:  ring 0.244, chain 0.160, all 0.158, star 0.042
+
+Rule: a metric "supports" the hypothesis only if ALL three hold:
+  1. ring is highest and star is lowest (ties are allowed)
+  2. Spearman >= 0.8 against both penalty sets
+     (Spearman uses average ranks for ties)
+  3. it separates star from all-to-all (their penalties differ:
+     0.026 vs 0.131)
+
+Verdict metric for W2 is W2 (uniform [-pi, pi]); W2-init is reported
+descriptively only.
+
+Expectation noted before running: W1 gives star and all-to-all the same
+value, so W1 is expected to fail condition 3. The Task 3 verdict will then
+rest on W2. If no metric passes, report "not supported" and skip Task 9.
+Do not change the formula after seeing results.
