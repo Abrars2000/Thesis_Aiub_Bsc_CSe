@@ -1,3 +1,9 @@
+
+Pre-registration: does the Pauli weight of the back-propagated Z readout explain the NLL penalty of four known CNOT topologies (ring, chain, star, all-to-all)?
+
+
+
+
 TASK 3 PRE-SPECIFICATION (written before running any Task 3 code)
 Date/time: <fill in real time, e.g. 2026-12-12 01:25 Asia/Dhaka>
 
