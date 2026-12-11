@@ -1,0 +1,6 @@
+- If A1 on train NLL is close to A1 on test NLL: the penalty is a fit problem
+  (underfitting). Next: longer training and restarts.
+- If A1 on train NLL is about 0 but large on test: a generalisation problem.
+  Wording: "M3 generalises worse", not "M3 fits worse".
+- If A1 on train NLL is negative (M3 fits better) and positive on test:
+  overfitting. The Pauli-weight explanation must then be narrowed.
