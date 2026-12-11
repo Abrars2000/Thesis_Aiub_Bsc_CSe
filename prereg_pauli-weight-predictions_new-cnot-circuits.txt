@@ -1,0 +1,29 @@
+TASK 6 PREDICTIONS (committed before any Task 6 run)
+Date/time: <fill in>
+Source: Task 3 Step 3 output (W2 = full-circuit Pauli weight, uniform [-pi,pi],
+200 draws, seed 2026). Frozen fit on 4 known topologies:
+  unitary pen = -0.5427 + 0.2623 * W2 ; dephased pen = -0.5044 + 0.2549 * W2
+
+New circuits (unitary only), CNOT list per layer (control, target):
+  fan_in          (1,0),(2,0),(3,0)            W2 2.5291  pred pen 0.1207
+  chain_rev_order (2,3),(1,2),(0,1)            W2 2.4666  pred pen 0.1043
+  ring_rev_order  (3,0),(2,3),(1,2),(0,1)      W2 2.9511  pred pen 0.2314
+  pairs           (0,1),(2,3)                  W2 1.5908  rank prediction only
+                                               (outside fitted range)
+Penalty = new circuit - M3P, paired by (dataset, size, seed), test NLL.
+Reference circuits (M3P, ring, chain, star, all) come from the follow-up A
+runs on the same datasets, sizes and seeds.
+
+Pre-specified tests (seed bootstrap, B = 20000, rng 1):
+  T6-1 (key) fan_in - star > 0, CI excludes 0.
+         W2 predicts yes; W1 and W2-init predict about 0.
+  T6-2  ring_rev_order - ring inside +-0.05 (equivalence).
+  T6-3  chain_rev_order penalty < chain penalty (point estimate).
+  T6-4  pairs penalty < star penalty (point estimate).
+  T6-5  Spearman(W2, observed penalty) >= 0.8 over all 8 circuits
+        (4 known + 4 new), observed on the Task 6 datasets.
+Verdict: SUPPORTED only if T6-1 and T6-5 pass AND at least 2 of
+T6-2..T6-4 pass. Otherwise NOT SUPPORTED: report plainly, skip Task 9.
+Point predictions (0.1207, 0.1043, 0.2314) are reported with their
+error but are not part of the verdict.
+No change to W2, the fit or these rules after the runs.
