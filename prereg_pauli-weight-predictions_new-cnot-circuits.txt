@@ -1,3 +1,7 @@
+Pre-registration: predicted NLL penalties for four new CNOT circuits (fan_in, chain_rev_order, ring_rev_order, pairs), committed before training.
+
+
+
 TASK 6 PREDICTIONS (committed before any Task 6 run)
 Date/time: <fill in>
 Source: Task 3 Step 3 output (W2 = full-circuit Pauli weight, uniform [-pi,pi],
