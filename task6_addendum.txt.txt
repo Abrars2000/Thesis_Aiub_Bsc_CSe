@@ -1,0 +1,9 @@
+TASK 6 ADDENDUM (written before running any Task 6 code)
+Date/time: <fill in real time>
+
+Decision: Task 6 is run at training size 50 only, not the full follow-up A
+protocol (3 sizes). Reason: compute budget (~380 runs instead of ~1,140).
+This decision was made before any Task 6 run and without seeing any Task 6
+result. Circuits, tests (T6-1..T6-5) and thresholds are unchanged from the
+committed prediction file. Limitation to report: the prediction is tested at
+one training size only.
