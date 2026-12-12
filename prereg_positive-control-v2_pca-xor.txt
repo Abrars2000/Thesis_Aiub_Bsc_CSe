@@ -1,0 +1,22 @@
+PRE-REGISTRATION – Positive control v2 (after v1 failed: XOR on random directions
+was not learnable by any model; v1 result is reported, not hidden)
+Date/time saved: ____________
+
+Change vs v1: u, v = projections on PC1 and PC2 of the PathMNIST training-pool
+features (centred; medians from the training pool). Labels as v1:
+  XOR: y = sign(u) != sign(v); ADDITIVE: y = (u + v) > median.
+Models: M3, M3P, M3D, M3PC (product + classical z_i z_j = learnability gate).
+Size 50 per class; own LR (3e-4/1e-3/3e-3, sweep seeds 42/100/123) = 72 runs;
+main 10 A-lite seeds = 80 runs. Total 152.
+Outputs: results_t7b/t7b_lr_search.csv, t7b_runs.csv
+
+Rules (seed bootstrap B = 20000, rng 1):
+- G0 gate: XOR M3PC - M3P < -0.05 with CI below 0 AND M3PC test acc >= 0.70.
+  If G0 fails: task still not learnable -> positive control inconclusive,
+  PC-1 not interpreted; report and discuss before Task 8.
+- PC-1 (key, only if G0 passes): XOR M3 - M3P < -0.05 with CI below 0.
+  PASS -> the ring circuit can exploit a needed interaction.
+  FAIL -> learnable task, but the ring does NOT exploit it (important negative
+  result; Task 8 interpretation must take this into account).
+- PC-2: ADDITIVE M3 - M3P CI inside +-0.05 or > 0.
+- Descriptive: XOR M3D - M3P.
