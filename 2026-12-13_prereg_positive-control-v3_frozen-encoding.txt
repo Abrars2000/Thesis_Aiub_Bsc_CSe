@@ -1,0 +1,46 @@
+PRE-REGISTRATION: Task 7 positive control v3 (frozen one-feature-per-qubit encoding)
+Written: 13 Dec 2026, before any v3 run. Save with a timestamp BEFORE running.
+
+WHY v3
+- v1 (random 512-d directions): XOR not learnable by any model (all at chance). Reported as a design failure.
+- v2 (PC1/PC2 directions): gate G0 failed. XOR was learned equally by M3P and M3PC (acc ~0.70).
+  Reason (from code): angles = tanh(Linear(512->4)(x)) * scale is trainable, so the encoder can place (u+v) and (u-v)
+  on two qubits, and cos(u+v) - cos(u-v) = -2 sin(u) sin(v). The product circuit can therefore build the u*v
+  interaction classically (Proposition 9, draft; approximate under tanh).
+- v3 removes that route: the model sees only [u, v, 0, 0] and the encoder is frozen (angle_0 = tanh(u)*scale,
+  angle_1 = tanh(v)*scale, angles 2-3 = 0). M3P then outputs f(u) and g(v) separately and its linear head is
+  additive in (u, v), which cannot represent XOR.
+
+DESIGN
+- Data: PathMNIST ResNet-18 features (same feature cache). u, v = PC1, PC2 of the training pool,
+  centred at the training median, divided by their training SD.
+- Labels: XOR = (u > 0) != (v > 0); ADDITIVE = (u + v) > training median of (u + v).
+- Models: M3 (unitary ring), M3P (product), M3D (dephased ring), M3PC (product + classical z_i*z_j readout).
+  Only the encoder is frozen; circuit weights and the linear head train as in A-lite.
+- Size 50 per class; LR grid 3e-4, 1e-3, 3e-3 with sweep seeds 42, 100, 123 (lowest mean val NLL);
+  main seeds 3, 17, 29, 101, 202, 303, 505, 909, 1618, 4242.
+- Runs: 72 LR search + 80 main = 152, one Kaggle copy.
+- Statistic: test NLL difference per seed, seed bootstrap 95% CI (B = 20000, rng 1). Margin 0.05.
+
+RULES (in this order)
+- S0 sanity: XOR M3P mean test accuracy <= 0.60. If FAIL: the encoding still leaks; STOP and report.
+- G0 gate: XOR M3PC - M3P < -0.05 with CI upper bound < 0, AND M3PC accuracy >= 0.70.
+  If FAIL: the task is not learnable even with an interaction readout; PC-1 is not interpretable.
+- PC-1 (key, only if S0 and G0 pass): XOR M3 - M3P < -0.05 with CI upper bound < 0.
+  PASS = the ring circuit can exploit an interaction when one is needed and the product route is closed:
+         the test is sensitive; proceed to Task 8.
+  FAIL = the interaction is accessible but the ring does not exploit it: an important negative result;
+         discuss before Task 8.
+- PC-2: ADDITIVE M3 - M3P shows no benefit (CI lower bound > -0.05, or mean > 0).
+- Descriptive only: XOR M3D - M3P and M3 - M3D. (By Corollary 5.2 the dephased ring can also form Z_c Z_t,
+  so M3D may learn XOR too; this informs Task 8 but is not a test.)
+
+WHAT THIS CAN AND CANNOT SHOW
+- Can show: the CNOT ring can use a pairwise interaction in this training pipeline (sensitivity of the method).
+- Cannot show: that the main models (trainable encoder) would benefit. The frozen encoder is not the main
+  architecture; this is stated as a limitation.
+- v1 and v2 failures are reported in the paper together with v3.
+
+OUTPUTS
+results_t7c/t7c_lr_search_runs.csv, results_t7c/t7c_lr_search.csv, results_t7c/t7c_runs.csv
+Printed: [T7c CHECK] lines, [CHECK] runs, mean table, contrasts, [S0 sanity], [G0 gate], [PC-1 key], [PC-2], [desc].
