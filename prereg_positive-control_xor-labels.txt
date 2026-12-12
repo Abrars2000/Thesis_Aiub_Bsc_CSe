@@ -1,0 +1,23 @@
+PRE-REGISTRATION – Positive control: can the pipeline detect an interaction benefit?
+Date/time saved: ____________
+
+Idea: keep the real frozen ResNet-18 features of PathMNIST, but replace the labels
+by synthetic labels that NEED an interaction between two input directions.
+  u = features @ a, v = features @ b  (a, b: fixed random unit vectors, seed 2026,
+  centred on the training-pool median so classes are balanced)
+  XOR task:      y = 1 if sign(u) != sign(v) else 0     (needs interaction)
+  ADDITIVE task: y = 1 if u + v > 0 else 0               (negative control: no interaction)
+Same subsets, compressor, circuits, training and early stopping as A-lite.
+
+Models: M3 (CNOT ring), M3P (product), M3D (dephased ring).
+Size 50 per class; own LR per (task, model): grid 3e-4/1e-3/3e-3, sweep seeds
+42/100/123 (54 runs); main: 10 A-lite seeds (60 runs). Total 114 runs.
+Outputs: results_t7/t7_lr_search.csv, results_t7/t7_runs.csv
+
+Rules (decided before running; seed bootstrap B = 20000, rng 1):
+- PC-1 (key): XOR task, M3 - M3P test NLL < -0.05 with CI below 0
+  (ring clearly better than product).
+- PC-2: ADDITIVE task, M3 - M3P CI inside +-0.05 or > 0 (no benefit expected).
+- If PC-1 FAILS -> the pipeline cannot show an interaction benefit even where
+  one must exist: fix the test (e.g. check XOR is learnable at all) BEFORE Task 8.
+- Descriptive: M3D - M3P on XOR (interaction class without entanglement).
