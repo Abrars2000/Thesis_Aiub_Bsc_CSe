@@ -1,0 +1,58 @@
+PRE-REGISTRATION: Task 8 - entanglement versus local coherence (dephased-product control)
+Draft written 13 Dec 2026 by Claude. The user must read, approve and save it with a timestamp BEFORE any run.
+
+QUESTION
+In follow-up C the unitary ring beat its dephased twin in 4 settings (G2 = M3 - M3D):
+q6 -0.109 [-0.160, -0.061], ConvNeXt -0.074 [-0.102, -0.044], 200/class -0.074 [-0.124, -0.024],
+500/class -0.097 [-0.138, -0.057]. Dephasing removes two things at once: entanglement and the local coherence
+of each control qubit. Is the unitary advantage there caused by lost local coherence alone, or is it tied to the
+CNOT interactions (entanglement, or coherence that feeds the interactions)?
+
+NEW CONTROL: M3PD (dephased product circuit)
+- Same as M3D (same gates, weights, initialisation, readout, density-matrix simulator) but every CNOT is removed.
+- The full Z-dephasing of each control qubit stays at exactly the same place in the circuit (once per qubit per
+  layer for the ring). So M3PD loses the same local coherence as M3D but has no interaction and no entanglement.
+- Implementation: DensityTopoVQC with p = 1 and a switch that skips the CNOT after each dephasing.
+  Checks before training: (a) with dephasing off, M3PD = M3P exactly; (b) M3PD outputs of qubit q depend only on
+  angle q (product); (c) negativity 0; (d) autograd = finite differences.
+
+CONTRASTS (per unit = dataset x size x seed; seed bootstrap 95% CI, B = 20000, rng 1; margin 0.05 nats)
+- C_loc = M3PD - M3P : cost of losing local coherence when there is no interaction.
+- G2' = M3D - M3 : cost of dephasing when CNOTs are present (= -G2, from follow-up C runs).
+- DiD = (M3D - M3) - (M3PD - M3P) : the extra cost of dephasing that appears only when CNOTs are present.
+Primary analysis pools the 4 settings (120 units); each setting is reported separately (30 units each).
+
+DECISION RULE (fixed now)
+- D-LOC "local coherence explains the gap": DiD CI inside [-0.05, +0.05] AND C_loc CI lower bound > 0.
+  Paper wording: "the advantage of the unitary ring over its dephased twin is explained by the loss of local
+  coherence, not by entanglement."
+- D-INT "tied to the interactions": DiD CI lower bound > 0.
+  Paper wording: "dephasing costs more when CNOTs are present; the advantage is tied to coherent interactions
+  (entanglement or coherence feeding the interactions). This design cannot separate those two."
+- Otherwise INCONCLUSIVE: report both contrasts, no mechanism claim.
+- Holm over the two pooled tests (C_loc > 0, DiD > 0) for the direction p-values; equivalence by CI.
+- Main setting (lrwide) is NOT re-tested: there G2 was about 0, so there is no gap to explain.
+
+LIMITS STATED IN ADVANCE
+- Even D-INT does not prove entanglement: Prop 7 says M3 and M3D differ only through later gates that do not
+  commute with Z on the control, which involves coherence too.
+- M3PD has its own LR; M3/M3P/M3D are re-used from follow-up C (same seeds, sizes, datasets, LR protocol).
+
+DESIGN AND RUN COUNT
+- Settings and datasets exactly as follow-up C: q6 (6 qubits, size 50), convnext (size 50), sizes (200, 500),
+  each on OrganA, Blood, Path; follow-up C seeds for each setting.
+- M3PD own LR: grid of that setting in C (q6/convnext 3e-4, 1e-3, 3e-3; sizes + 1e-2), sweep seeds 42, 100, 123,
+  lowest mean val NLL.
+- Reproduction check: re-run M3D for the first 2 seeds of each setting x dataset x size and compare with the C
+  run file. Pass = |val NLL diff| < 1e-3 for Blood and Path (OrganA reported only, known cache difference).
+  If Blood or Path fails: STOP, do not analyse.
+- Runs per Kaggle copy (one copy per setting x dataset, 12 copies):
+    q6, convnext:  LR 9 + main 10 + repro 2 = 21 each -> 6 copies = 126
+    sizes:         LR 12 x 2 sizes + main 20 + repro 4 = 48 each -> 3 copies = 144  (one copy runs both sizes)
+  Total about 270 runs. 6-qubit density runs are the slowest; times will be estimated from C before running.
+- Order if time is short: convnext, sizes, q6. Dropping a setting must be decided before seeing any result,
+  and the pooled test then uses the settings that ran.
+
+OUTPUTS
+results_t8/t8_lr_search_<SETTING>_<ds>.csv, t8_runs_<SETTING>_<ds>.csv, t8_repro_<SETTING>_<ds>.csv
+Analysis (separate step): t8_contrasts.csv with C_loc, G2', DiD per setting and pooled, plus the decision.
