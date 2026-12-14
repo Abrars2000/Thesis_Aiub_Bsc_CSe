@@ -1,0 +1,60 @@
+PRE-REGISTRATION: Task 12b - is the missing Breast penalty about BINARY tasks or about DIFFICULTY?
+Draft written 14 Dec 2026 by Claude after Task 12a. The user must read, approve and save it with a timestamp BEFORE
+any run.
+
+BACKGROUND (from 12a, exploratory)
+- A1 = M3 - M3P is present in 5 of 6 datasets but absent in BreastMNIST (+0.0095 [-0.002, 0.022]).
+- Breast is the only binary dataset AND one of the hardest relative to chance (M3P test NLL / ln C = 0.90).
+- Across 6 datasets A1 ranked perfectly against M3P NLL / ln C (Spearman -1.000, exploratory, post hoc, n = 6) and
+  less clearly with the number of classes (+0.81, p 0.061). So "binary" and "difficulty" are confounded.
+
+QUESTION
+If we make a BINARY task that is NOT near chance, is the penalty still there?
+- H-DIFF (difficulty): the penalty is small when the head barely beats chance -> an easy binary task SHOWS a penalty.
+- H-BIN (binary): the penalty needs many classes -> an easy binary task shows NO penalty.
+
+DESIGN
+- Source datasets (penalty clearly present in 12a): BloodMNIST, OrganAMNIST, PathMNIST. Same cached ResNet-18
+  64 px features as before.
+- Class pair, fixed by rule before any run: the TWO MOST FREQUENT classes in that dataset's TRAIN pool (ties broken
+  by lower class index). Train, val and test pools are restricted to those two classes; labels become 0 / 1
+  (0 = lower original index). The code prints the chosen pair and its pool counts before training.
+- Models: M3 (CNOT ring), M3P (product). 4 qubits, 2 layers, trainable encoder (unchanged).
+- Sizes: 10, 25, 50 images per class (matched val), as in A-lite.
+- Seeds: A-lite seeds 3, 17, 29, 101, 202, 303, 505, 909, 1618, 4242.
+- Own LR per model and size: grid 3e-4, 1e-3, 3e-3, 1e-2; sweep seeds 42, 100, 123; lowest mean val NLL.
+
+RUN COUNT
+- Per dataset: LR search 3 x 2 x 4 x 3 = 72; main 3 x 2 x 10 = 60; total 132.
+- 3 datasets: 396 runs, 3 Kaggle notebooks (one per dataset). Binary runs are small (20 to 100 training images).
+
+GATE (difficulty control, fixed now)
+- G: for each binary task, M3P mean test NLL / ln 2 (over all 30 main runs) must be <= 0.70 (clearly better than
+  chance; Breast was 0.90). A binary task that fails G is reported but NOT used for the decision, because it
+  would not separate H-BIN from H-DIFF. If fewer than 2 of the 3 tasks pass G, the result is INCONCLUSIVE.
+
+CONTRASTS (test NLL; unit = dataset x size x seed; seed bootstrap: resample the 10 seeds, each keeps all its
+dataset x size cells; B 20000, rng 1; margin 0.05; sign-flip p over seeds, 200000 draws, rng 2)
+- B-1 (KEY): A1_bin = M3 - M3P pooled over the binary tasks that pass G.
+- Descriptive: A1_bin per dataset and size; DiD = A1_bin - A1_multi for the same dataset (A1_multi from the
+  follow-up C lrwide runs, same sizes and seeds); test accuracy; M3P NLL / ln 2.
+
+DECISION RULE (fixed now)
+- "Binary does NOT remove the penalty" (supports H-DIFF over H-BIN) if A1_bin > 0 and CI lower bound > 0.
+- "Binary removes the penalty" (supports H-BIN) if the CI of A1_bin is inside [-0.05, +0.05].
+- Otherwise INCONCLUSIVE.
+- Even if H-DIFF is supported, the paper may say only that the Breast result is "consistent with" lower difficulty
+  margins, not that difficulty causes it (difficulty itself is not manipulated here).
+
+LIMITS STATED IN ADVANCE
+- The two most frequent classes may be easier or harder to separate than other pairs; one pair per dataset.
+- Binary at size n per class means 2n training images, fewer than the multi-class task at the same n.
+- Same image pools and features as the multi-class runs, so binary and multi-class results are not independent.
+
+STOP RULES
+- STOP before training if a chosen class has fewer than 50 images in the train or val pool, or if the remapped
+  labels are not exactly {0, 1}.
+- Self-checks of Cell 11 must pass.
+
+OUTPUTS: results_t12b/t12b_lr_search_runs_<ds>.csv, t12b_lr_search_<ds>.csv, t12b_runs_<ds>.csv, t12b_pair_<ds>.csv.
+Analysis is a separate step.
