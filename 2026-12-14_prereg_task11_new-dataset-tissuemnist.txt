@@ -1,0 +1,61 @@
+PRE-REGISTRATION: Task 11 - does the CNOT-ring penalty replicate on a dataset never used before?
+Draft written 14 Dec 2026 by Claude. The user must read, approve and save it with a timestamp BEFORE any run.
+
+WHY THIS DATASET
+- All earlier results use the same 5 datasets (DermaMNIST, PathMNIST, BloodMNIST, OrganAMNIST, BreastMNIST), and
+  many follow-ups were designed after seeing results on them. A dataset that was never looked at is the cleanest
+  replication.
+- Chosen: TissueMNIST (MedMNIST v2; kidney cortex microscopy, greyscale, 8 classes, multi-class).
+  * Different organ, image type and source from all 5 earlier datasets.
+  * Large train / val pools, so 50 images per class (train and matched val) is always possible.
+  * Multi-class, like the 4 datasets where the penalty was seen (Breast, the only binary one, showed ~no penalty;
+    binary tasks are left to Task 12).
+- Not chosen: OrganCMNIST / OrganSMNIST (same CT source as OrganAMNIST, not independent); PneumoniaMNIST
+  (binary); RetinaMNIST (very small, ordinal labels, too few images in some classes); ChestMNIST (multi-label,
+  not supported by the code).
+- Honest limit: TissueMNIST is still a MedMNIST dataset with the same 64 px pipeline and the same frozen
+  ResNet-18 features. It is a NEW DATASET, not an external clinical cohort. The paper must call it that.
+
+DESIGN (same protocol as A-lite / follow-up C "lrwide", nothing tuned for this dataset)
+- Features: frozen ImageNet ResNet-18 (timm "resnet18"), 64 px, greyscale copied to 3 channels (existing Cell 4).
+  Extracted fresh on the first run (Internet ON). Feature cache file is saved to the output.
+- Head: 4 qubits, 2 layers, trainable Linear(512 -> 4) encoder, angle_range "half", Z readout (unchanged).
+- Models: M3 (CNOT ring), M3P (product), M3D (dephased ring).
+- Sizes: 10, 25, 50 images per class (matched validation, as before).
+- Seeds: A-lite seeds 3, 17, 29, 101, 202, 303, 505, 909, 1618, 4242.
+- Own LR per model and size: grid 3e-4, 1e-3, 3e-3, 1e-2; sweep seeds 42, 100, 123; lowest mean val NLL.
+- Training, early stopping and metrics: unchanged (train_single_run).
+
+RUN COUNT
+- LR search: 3 sizes x 3 models x 4 LR x 3 sweep seeds = 108
+- Main: 3 sizes x 3 models x 10 seeds = 90
+- Total 198 runs. 3 Kaggle notebooks, one per size (66 runs each).
+
+CONTRASTS (unit = size x seed, 30 units; test NLL; seed bootstrap 95% CI: resample the 10 seeds, each keeps its
+3 sizes; B = 20000, rng 1; margin 0.05 nats; sign-flip p over seeds, 200000 draws, rng 2)
+- X-1 (KEY): A1 = M3 - M3P.
+- X-2: P2 = M3D - M3P (interaction part).
+- X-3: P1 = M3 - M3D (entanglement part).
+- Descriptive: each contrast per size; test accuracy; macro-F1 if present; LR choices and grid-edge count.
+
+DECISION RULES (fixed now)
+- X-1: "penalty REPLICATES" if A1 > 0 and CI lower bound > 0.
+       "no penalty" if the CI is inside [-0.05, +0.05].
+       "REVERSED" if A1 < -0.05 and CI upper bound < 0.  Otherwise INCONCLUSIVE.
+- X-2: "interaction part replicates" if P2 > 0 and CI lower > 0; same other labels as X-1.
+- X-3: "no entanglement effect (equivalence)" if CI inside [-0.05, +0.05]; otherwise report direction if the CI
+       excludes 0 ("unitary better" / "dephased better"), else INCONCLUSIVE.
+- Holm over the one-sided direction tests of X-1 (> 0) and X-2 (> 0).
+- Whatever the result, it is reported. A non-replication is NOT followed by trying another dataset and reporting
+  only that one; any further dataset would need its own pre-registration and both would be reported.
+
+STOP / DROP RULES (fixed now)
+- STOP before training if: TissueMNIST is not multi-class with 8 classes, or any class has fewer than 50 images in
+  the train pool or the val pool, or feature extraction fails. Paste the output.
+- Self-checks of Cell 11 must pass (they run before any training).
+- Runs that stop at max_steps are kept and counted; if more than 20% of main runs in a size do not converge, that is
+  reported as a limitation (no runs dropped).
+
+OUTPUTS
+results_t11/t11_lr_search_runs_<size>.csv, t11_lr_search_<size>.csv, t11_runs_<size>.csv, t11_class_counts.csv,
+and the feature cache tissuemnist_resnet18_64.pt. Analysis is a separate step.
