@@ -1,0 +1,37 @@
+PRE-REGISTRATION: Task 12a - dataset-level analysis (no new training)
+Draft written 14 Dec 2026 by Claude. The user must read, approve and save it with a timestamp BEFORE running the script.
+
+PURPOSE
+- Report the penalty dataset by dataset, not only pooled, so a reader can see where it holds and where not.
+- Check how much the pooled result depends on any one dataset.
+- Describe (not test causally) which dataset properties go with a larger penalty. Breast is the known exception.
+- A causal test of the Breast question (Task 12b, needs training) is designed only AFTER this, with its own
+  pre-registration, so it is not fitted to these numbers.
+
+DATA (already run; nothing re-run)
+- Follow-up C "lrwide" runs: DermaMNIST, PathMNIST, BloodMNIST, OrganAMNIST, BreastMNIST; sizes 10/25/50;
+  A-lite seeds; M3, M3P, M3D each with own LR (grid 3e-4 .. 1e-2). Files c_runs_lrwide_<ds>.csv.
+- Task 11 TissueMNIST runs (same protocol). Files t11_runs_<size>.csv.
+- 6 datasets x 30 units (size x seed) = 180 units.
+
+CONTRASTS (test NLL): A1 = M3 - M3P, P2 = M3D - M3P, P1 = M3 - M3D.
+
+ANALYSES (all fixed now)
+1) Per dataset: estimate + seed-bootstrap 95% CI (resample the 10 seeds, each keeps its 3 sizes; B 20000, rng 1),
+   and the same per dataset x size (descriptive).
+   Label per dataset with the Task 11 rule: penalty present (CI > 0), absent (CI inside +-0.05), reversed, or
+   inconclusive.
+2) Random-effects pooling over datasets (DerSimonian-Laird; SE per dataset = bootstrap SD): pooled estimate,
+   95% CI, tau^2, I^2. Reported for the 5 original datasets and for all 6.
+3) Leave-one-dataset-out: pooled A1, P2, P1 with each dataset removed (random effects).
+4) Descriptive correlates over the 6 datasets (Spearman, with exact permutation p over 720 orderings, labelled
+   EXPLORATORY, n = 6 so power is very low): A1 vs number of classes, vs M3P test accuracy, vs M3P test NLL / ln(C)
+   (difficulty relative to chance). Number of classes C = n_train / size from the run files.
+
+DECISION / WORDING RULES
+- The paper reports the per-dataset table in full (no dataset dropped).
+- "Penalty generalises across datasets" may be written only if the 6-dataset random-effects A1 CI is > 0 AND it
+  stays > 0 in every leave-one-out fit. Otherwise write "the pooled penalty depends on <dataset>".
+- Correlates are descriptive only; no causal wording ("binary tasks remove the penalty") from 12a.
+
+OUTPUTS: t12a_per_dataset.csv, t12a_pooled.csv, t12a_loo.csv, t12a_correlates.csv. No training runs.
