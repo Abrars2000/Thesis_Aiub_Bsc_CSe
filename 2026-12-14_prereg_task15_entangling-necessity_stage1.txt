@@ -114,7 +114,9 @@ T is then written into Section 5 with a timestamp BEFORE Notebook 2 is built.
 ======================================================================
 5. Stage 2 - fresh families (fixed NOW; T filled in after Stage 1)
 ======================================================================
-T = ________  (filled after Stage 1; timestamp: ____________)
+T = 0.125  (filled 15 Dec 2026 from Stage 1 output, rule of Section 4: clean cut
+between W_v0.2 (G 0.10, P1 -0.0340, not clearly negative) and W_v0.3 (G 0.15,
+P1 -0.0719, clearly negative); T = (0.10 + 0.15)/2. User save timestamp: ____________)
 
 F1  Two Bell states {Phi+, Psi-}, Werner form, v in {1.0, 0.8}. K = 2.
     Entangled data. Expected G = 0 (two orthogonal pure states are LOCC
