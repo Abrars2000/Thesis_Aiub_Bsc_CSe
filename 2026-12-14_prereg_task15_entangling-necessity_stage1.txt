@@ -1,0 +1,173 @@
+QCAL Task 15 - When is a coherent entangling operation needed?
+Pre-registration, Stage 1 (calibration) + fixed list of Stage 2 (fresh) families
+Written: 14 Dec 2026 (Claude). User must add save timestamp: ____________________
+Status: NOT RUN. Nothing below is a result.
+
+======================================================================
+0. Question and claim boundary
+======================================================================
+Question: Can a property of the DATA, computed before any classifier is trained,
+predict when the unitary CNOT circuit (M3) beats its dephased same-gate twin (M3D),
+i.e. when P1 = NLL(M3) - NLL(M3D) < -0.05 nats?
+
+Predictor (primary): G = p_glob - p_PPT
+  p_glob = best possible accuracy of any 2-qubit measurement (SDP)
+  p_PPT  = best possible accuracy of any PPT measurement (SDP; PPT includes all LOCC)
+  Both use equal class priors. Computed from the class density matrices only.
+
+Claim if Stage 2 passes: "The need for a coherent entangling operation is predicted
+by the global-vs-PPT measurement gap of the data, not by the entanglement of the
+data." Never "entanglement alone is the cause" (dephasing also removes coherence).
+If Stage 1 or 2 fails: report an empirical map only, no criterion claimed.
+
+Rule is ONE-SIDED: "G > T  =>  P1 < -0.05". The converse (G <= T => P1 ~ 0) is
+exploratory, because the M3D circuit can be weaker than LOCC (see Section 7).
+
+======================================================================
+1. Models (2 qubits, exact density-matrix simulation, own small simulator)
+======================================================================
+Input: class density matrix rho_c (4x4). Equal class priors.
+Circuit (all models): L = 2 layers. Each layer: RZ(a)RY(b) on each qubit, then
+CNOT(0->1), then CNOT(1->0). After the last layer: RY on each qubit.
+  M3P : same, CNOTs removed.
+  M3  : unitary CNOTs.
+  M3D : before EACH CNOT the control qubit is fully dephased in Z:
+        rho -> sum_k (|k><k| x I) rho (|k><k| x I)  (on the control).
+Readout (primary): single-shot bitstring b in {00,01,10,11},
+  P(b | rho_c, theta) = diagonal of the output density matrix.
+Head: trainable table q(c | b) = softmax(W[b, :]), W is 4 x K, init 0.
+Loss (exact population NLL):
+  L = -(1/K) sum_c sum_b P(b | rho_c) log q(c | b)
+There is no train/test split: the data are K fixed states, so the loss is the
+population loss. Test metrics = the same exact loss + accuracy, and a finite-shot
+estimate (1,000 shots per class, rng 7) as a check.
+
+Exploratory arm (not part of any decision): same circuits, head = linear layer on
+(<Z0>, <Z1>) + softmax (expectation readout). Reported to show readout matters.
+
+======================================================================
+2. Training
+======================================================================
+Adam, lr 0.05, full batch, 3,000 steps, no early stopping.
+Angle init uniform[-pi, pi] from torch seed; W init 0.
+Seeds: 101..110 (10 seeds). The same seed gives the same initial angles to M3 and M3D.
+Converged flag: |L(step 3000) - L(step 2800)| < 1e-4.
+Model-class optimum (descriptive): best of 50 random restarts (seeds 1001..1050)
+per model x condition.
+Note: seeds vary only the initialisation. CIs therefore describe optimisation
+variability, not data sampling. This will be stated in the paper.
+
+======================================================================
+3. Tool checks (must ALL pass before any training cell runs; else STOP)
+======================================================================
+K1  M3D with dephasing switched off equals M3: max |diff| of P(b) < 1e-10
+    (20 random parameter sets x 20 random input states).
+K2  M3D state after every dephased CNOT is PPT: min eigenvalue of partial
+    transpose >= -1e-10 (same random sets).
+K3  Hand-set M3 circuit (Bell measurement: CNOT then RY(pi/2) on one qubit, rest
+    identity) on the 4 pure Bell states: Bayes loss H(C|B) < 1e-8, accuracy 1.
+K4  Hand-set Z-parity strategy (all angles 0) on the 4 pure Bell states:
+    Bayes loss for M3D and for M3P = ln 2 within 1e-8.
+K5  SDP sanity: 4 pure Bell states p_glob = 1 (within 1e-4).
+    p_PPT for 4 pure Bell states is expected 0.5 (literature, from memory, to be
+    verified). If |p_PPT - 0.5| > 1e-3: STOP and discuss before training.
+K6  Finite-shot estimate within 0.05 nats of exact loss for the hand-set circuits.
+
+======================================================================
+4. Stage 1 - calibration family (decides T)
+======================================================================
+Family W: Werner states of the 4 Bell states
+  rho_c = v |B_c><B_c| + (1 - v) I/4,  c in {Phi+, Phi-, Psi+, Psi-}, K = 4
+  v in {1.0, 0.8, 0.5, 0.3, 0.2}
+Runs: 5 v x 3 models x 10 seeds = 150 training runs
+      + optimum search 5 x 3 x 50 = 750 short runs
+      + exploratory expectation arm 5 x 3 x 10 = 150 runs.
+
+Hand-derived expectations (NOT results; Claude's derivation, not code):
+  M3 optimum  NLL(v) = -[(1+3v)/4 ln((1+3v)/4) + 3(1-v)/4 ln((1-v)/4)]
+  M3D optimum NLL(v) = -[(1+v)/2 ln((1+v)/4) + (1-v)/2 ln((1-v)/4)]
+             (assumes Z-parity is the best M3D strategy; not proven)
+  v    : 1.0    0.8    0.5    0.3    0.2
+  M3   : ~0     0.588  1.074  1.269  1.332
+  M3D  : 0.693  1.018  1.256  1.341  1.366
+  P1   : -0.693 -0.431 -0.182 -0.072 -0.034
+  M3P is expected equal to M3D (P2 ~ 0).
+  Expected G = v/2 if p_PPT equals the parity strategy (unverified).
+
+Stage 1 analysis per condition (paired by seed):
+  P1 = M3 - M3D, P2 = M3D - M3P; mean, seed bootstrap 95% CI (B = 20,000, rng 1),
+  sign-flip p (exact, 1,024 patterns).
+  "P1 clearly negative" := mean P1 < -0.05 AND CI upper bound < 0.
+  Theory check E3: |observed mean NLL - hand-derived value| <= 0.02 (M3, M3D).
+    E3 failing does NOT stop the task, but is reported (derivation or training off).
+
+Threshold rule (fixed now):
+  Order the 5 conditions by G. If there is a cut such that every condition above
+  the cut is "clearly negative" and every condition below is not, set
+  T = midpoint of the two G values on either side of the cut.
+  If no such clean cut exists: Stage 1 FAILS -> report the empirical map, no
+  Stage 2 rule, no criterion claim.
+  If all 5 are clearly negative: T = min G among them minus 0.01 (stated as a
+  weak threshold).
+T is then written into Section 5 with a timestamp BEFORE Notebook 2 is built.
+
+======================================================================
+5. Stage 2 - fresh families (fixed NOW; T filled in after Stage 1)
+======================================================================
+T = ________  (filled after Stage 1; timestamp: ____________)
+
+F1  Two Bell states {Phi+, Psi-}, Werner form, v in {1.0, 0.8}. K = 2.
+    Entangled data. Expected G = 0 (two orthogonal pure states are LOCC
+    distinguishable; Walgate et al. 2000, verify).
+F2  Five random orthogonal pure pairs: |a> Haar random, |b> Haar random then
+    Gram-Schmidt orthogonal to |a>; numpy rng 2026; K = 2. Expected G = 0.
+F3  Double trine: |t_k> = cos(2 pi k/3)|0> + sin(2 pi k/3)|1>, data |t_k>|t_k>,
+    k = 0,1,2, K = 3. UNENTANGLED data. G not known in advance (Peres & Wootters
+    1991; Chitambar & Hsieh 2013 report an LOCC gap; the PPT gap may be smaller).
+F4  Three Bell states {Phi+, Phi-, Psi+}, Werner form, v in {1.0, 0.6}. K = 3.
+    Expected G > 0 (Ghosh et al. 2001, verify).
+Total: 10 conditions x 3 models x 10 seeds = 300 runs + 1,500 optimum runs.
+
+G is computed for every condition and printed BEFORE any training cell runs.
+Prediction for each condition = "P1 clearly negative" iff G > T.
+
+Stage 2 verdict (primary):
+  Let S = fresh conditions with G > T.
+  If |S| < 2: NOT TESTABLE (report map).
+  PASS if every condition in S is "clearly negative".
+  FAIL otherwise. Holm over the conditions in S on the sign-flip p (one-sided,
+  P1 < 0) is reported as a secondary check.
+Exploratory: P1 in conditions with G <= T; P2 everywhere; data negativity vs P1
+(expected NOT to predict P1: F1/F2 entangled with G = 0, F3 unentangled).
+
+======================================================================
+6. Outputs (CSV, resumable: a run already in the CSV is skipped)
+======================================================================
+results_t15/t15_checks.csv       K1-K6 values and pass/fail
+results_t15/t15_predictor.csv    condition, family, K, v, p_glob, p_PPT, G,
+                                 data negativity (mean over classes), solver status
+results_t15/t15_runs.csv         condition, model, readout, seed, exact_nll,
+                                 exact_acc, shot_nll, shot_acc, final_step, converged
+results_t15/t15_optimum.csv      condition, model, best_nll, best_acc (50 restarts)
+results_t15/t15_contrasts.csv    condition, contrast, mean, ci_lo, ci_hi, p_signflip,
+                                 n_seeds, theory_value, verdict
+Stage 1 notebook writes only the W family; Stage 2 notebook only F1-F4.
+
+======================================================================
+7. Known limitations stated in advance
+======================================================================
+- M3D is a restricted one-way/two-way LOCC circuit, weaker than general LOCC.
+  So M3D may fail even when G = 0 (e.g. F2). This is why the rule is one-sided.
+  Such a failure is reported; it means P1 measures "M3 vs this M3D circuit", not
+  "entangling vs all LOCC".
+- Quantum input data; the main QCAL setting uses classical features with a
+  trainable encoder, where G cannot be computed. Link to the main result is an
+  argument for the Discussion, not a tested claim.
+- Accuracy-based predictor, NLL-based outcome.
+- References above are from memory and must be checked before citing.
+- Calibration uses one family only; T can be fragile.
+- Spin-model families (TFIM/XXZ) are NOT part of this pre-registration.
+
+Software: Python 3, numpy, torch (complex128), cvxpy (default solver; status
+logged). Kaggle CPU, one notebook per stage. Expected run time: minutes
+(estimate, not measured).
