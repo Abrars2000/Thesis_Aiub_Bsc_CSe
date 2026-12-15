@@ -1,0 +1,139 @@
+PRE-REGISTRATION - Gate 1: synthetic forward test of the dephased-twin support law
+Draft v2 written by Claude, 15 Dec 2026 (v1 revised after the user's review the same day).
+STATUS: DRAFT - not valid until the user reviews it, writes the approval timestamp below, and uploads this
+exact file to OSF BEFORE any Gate 1 run (including the learnability gate in Section 3).
+
+Approved by user (date, time, Asia/Dhaka): ____________________   OSF link: ____________________
+
+0. WHAT IS ALREADY KNOWN (before this test)
+- Gate 0 (user run, 15 Dec 2026; files in /mnt/project-files/qcal_master/theory/gate0/results/): for every
+  wiring and depth below, the exact Fourier support of each M3D output <Z_q> in the input angles was computed
+  (frequencies in {-1,0,+1}, stable over 3 random weight draws). The closed product form holds for ring and
+  ring_rev (every qubit is a control in every layer); the other wirings have outputs with mixed supports.
+- M3P (no CNOTs, same single-qubit layers) has only degree-1 terms: output q depends on x_q alone.
+- Unitary M3 has degree-1 terms in all outputs at L >= 2 (Gate 0). The support law below is a claim about
+  M3D and P2 = M3D - M3P only. P1 = M3 - M3D is exploratory.
+- MedMNIST penalties were seen before the support counts were computed. Nothing here re-uses them.
+- Closest prior work (abstract pages opened and checked 15 Dec 2026):
+  * M. Seksaria, A. Desu, A. Prabhakar, "Data informed Ansatz Selection for Variational Quantum Circuits",
+    arXiv:2611.05079 (submitted 4 Nov 2026): rules fixed before training from data; a Fourier test decides
+    which qubit subsets need entangling.
+  * J. Mancilla, T. Tagliani, "The Fourier Wall: Why Public Tabular Datasets Refuse Quantum Advantage, and a
+    Certified Recipe for Where It Lives", arXiv:2607.15815 (submitted 17 Jul 2026).
+  * D. Torchane, "Is It the Entanglement? A Calibrated Interaction-Strength Ablation and Its Classical
+    Control", NeurIPS 2026 poster (OpenReview 6AWFPrIwbm; abstract only).
+  This test is a wiring-specific support prediction for the dephased twin, not a general "which tasks need
+  entanglement" claim.
+
+1. HYPOTHESIS (support law) AND WHAT EACH PART TESTS
+With expectation readout <Z_q>, a linear head, a frozen one-feature-per-qubit encoding and labels built from
+a single trig monomial on an input subset T, the sign of P2 is set by where T sits in the supports:
+  Case A: T in the M3P support but in NO M3D output support          -> P2 > 0
+  Case B: T in NEITHER support                                       -> P2 ~ 0
+  Case C: T in BOTH supports                                         -> P2 ~ 0
+  Case D: T is the ONLY pattern of some M3D output, not in M3P       -> P2 < 0
+  Case X: T appears only inside a MIXED M3D output                   -> no prediction (exploratory)
+Honest status of A, B, C: trig monomials on different input sets are orthogonal under independent uniform
+inputs. So in A, B and C cells the population outcome follows almost by mathematics from the Gate 0
+support. A PASS there is a CONSISTENCY CHECK of the support analysis and of the training pipeline, not strong
+new evidence. The empirical question is Case D: can a trained M3D find the needed phases and beat M3P where
+the support says it should? D is therefore CO-PRIMARY. The paper will say this explicitly.
+
+2. DESIGN
+Inputs: x in R^4, x_i ~ Uniform[-pi, pi), independent. Encoder frozen: angle_q = x_q (no Linear, no tanh).
+Readout: <Z_q>, q = 0..3. Head: Linear(4, 2), softmax, cross-entropy (NLL in nats).
+Labels: m_T(x) = PROD_{i in T} cos(x_i + phi_i); y ~ Bernoulli(sigmoid(k * m_T(x))), k = 5.
+  phi_i drawn PER SEED from Uniform[-pi, pi) (numpy rng seeded with the run seed), so results do not hang on
+  one phase draw. Same phi and data for M3P, M3D and M3 within a seed and label.
+Bayes reference (per cell and seed): Bayes_H = mean over test inputs of the binary entropy
+  H(sigmoid(k * m_T(x))) (expected NLL of the true model). Also reported: NLL of the realised test labels
+  under the true model. Gaps to Bayes use Bayes_H.
+Label subsets T: {0}, {1,3}, {0,2}, {0,1}.
+Configurations (n = 4 qubits): ring L1, ring L2, ring L3, ring_rev L2, chain L2, star L2 (edge lists exactly
+  as in the Gate 0 notebook, Cell 4).
+Models: M3P (no CNOT, depth L matched to the config), M3D (wiring, full Z-dephasing of each control before
+  its CNOT, p = 1), M3 (same wiring, unitary). Same weight creation as the main code (FastVQC family).
+Data per seed: train 500, val 500, test 5,000.
+Seeds: 301, 302, ..., 310 (seed sets phi, data draw and weight init).
+Training: Adam, full batch, eval every 50 steps, early stopping on val NLL with patience 10 evals, max 5,000
+  steps; best-val checkpoint evaluated on test.
+LR: grid {3e-3, 1e-2, 3e-2}; sweep seeds 42 and 100 (own phi and data); per (model, config, label) the LR
+  with the lowest mean val NLL; M3P LR chosen per (depth, label).
+Outputs (CSV, resumable): g1_gate.csv, g1_lr_search.csv, g1_runs.csv (one row per run: model, config,
+  depth, label, seed, lr, best_step, stopped_at_max, train/val/test NLL, test acc, Bayes_H, Bayes_realised).
+
+3. LEARNABILITY GATE FOR D CELLS (run first, before the LR search and main runs)
+Purpose: a D-cell failure must not come from optimisation. The chain L2 D cell is the weakest case (its
+output 2 has the single pattern {0,2} but the closed product form failed, so the reachable functions may not
+include the needed phases).
+For each of the 6 D cells, M3D only: train 20,000, val 5,000, test 20,000; minibatch 500; max 5,000 steps;
+  same early stopping; phi draws from seeds 301..305 (5 draws); 4 restarts per draw (init seeds 501..504);
+  LR {1e-2, 3e-2}. Runs: 6 x 5 x 4 x 2 = 240.
+Gate rule (per D cell): for each of the 5 phi draws, best test NLL over the 8 runs (4 restarts x 2 LRs)
+  <= Bayes_H + 0.03. The cell PASSES the gate if this holds for at least 4 of the 5 draws.
+  A cell that fails the gate is declared "not interpretable" and removed from the D denominator.
+  The gate result is reported in full and cannot be revisited after the main runs.
+
+4. CELL TABLE (prediction for every cell, taken mechanically from the Gate 0 support output)
+M3D supports at the configs used (Gate 0, Cell 7):
+  ring L1:     [{1,2,3}], [{0,1}], [{0,1,2}], [{0,1,2,3}]
+  ring L2:     [{0,1,3}], [{0,2,3}], [{1,3}], [{0,2}]
+  ring L3:     [{1}], [{1,2}], [{2,3}], [{0,3}]
+  ring_rev L2: [{0,2}], [{1,2,3}], [{0,2,3}], [{1,3}]
+  chain L2:    [{0}], [{1}], [{0,2}], [{3},{1,3},{0,2,3},{0,1,2,3}]
+  star L2:     [{0}], [{1},{0,1}], [{2},{0,2}], [{3},{0,3}]
+
+  T \ config   ring L1  ring L2  ring L3  ring_rev L2  chain L2  star L2
+  {0}          A        A        A        A            C         C
+  {1,3}        B        D        B        D            X         B
+  {0,2}        B        D        B        D            D         X
+  {0,1}        D        B        B        B            B         X
+Counts: A 4, B 9, C 2, D 6, X 3 (24 cells).
+Note: ring L3 with T = {0}: M3D has a degree-1 output, but on input 1, not input 0 -> Case A.
+
+5. CONTRAST AND STATISTICS
+Per cell and seed: P2_s = testNLL(M3D) - testNLL(M3P) (paired by seed). Cell estimate = mean of 10 seeds.
+CI: seed bootstrap, B = 20,000, numpy rng seed 1. One-sided p: exact sign-flip test over 2^10 patterns
+  (smallest attainable p about 0.001).
+Margin: 0.05 nats (same as the main study).
+  A cells: success if mean > +0.05 and 95% CI lower bound > 0; Holm over the 4 A cells (one-sided).
+  B, C cells: success if the 90% CI lies inside [-0.05, +0.05] (TOST, alpha 0.05 per cell, NOT corrected
+    across the 11 cells; the rule below tolerates one failure).
+  D cells (gate-passing only): success if mean < -0.05 and 95% CI upper bound < 0; Holm over the
+    interpretable D cells (one-sided).
+  X cells: report only.
+
+6. DECISION RULE (fixed now)
+CONSISTENCY CHECK (A, B, C): PASS if all 4 A cells succeed after Holm AND >= 10 of the 11 B+C cells succeed.
+CO-PRIMARY D (empirical test):
+  If fewer than 4 D cells pass the gate: D = NOT INTERPRETABLE (report; no claim either way).
+  Otherwise, with n_D interpretable cells: SUPPORTED if at most one of them fails; PARTIAL if two fail;
+  NOT SUPPORTED if three or more fail.
+GATE 1 OVERALL: PASS only if CONSISTENCY = PASS and D = SUPPORTED.
+Stop rule: Gate 2 (MedMNIST forward test) is run only if GATE 1 OVERALL = PASS. Any other outcome is written
+  up as it stands (negative or not interpretable), with no new design under the Gate 1 name.
+
+7. VALIDITY CHECKS (run before any training; stop on failure)
+K1 M3D with p = 0 equals M3 (unitary) for every config, max diff < 1e-12.
+K2 PPT of the final M3D state, all bipartitions, min eigenvalue > -1e-12.
+K3 M3D outputs match the Gate 0 support (Fourier check repeated at the start of the notebook).
+K4 Label check per seed: class balance between 0.35 and 0.65; Bayes_H reported.
+K5 M3P with depth L: every output has degree-1 support only.
+Run-level: report the fraction of runs that stop at max steps and the fraction whose chosen LR is at a grid
+  edge. Non-converged runs are kept; a sensitivity analysis drops them. No other exclusions.
+
+8. RUN COUNT
+Gate 240 + LR search 3 LRs x 2 sweep seeds x 60 model-cells = 360 + main 6 configs x 4 labels x 2 (M3, M3D)
+  x 10 = 480 + M3P 3 depths x 4 labels x 10 = 120. Total 1,200.
+
+9. LIMITATIONS STATED NOW
+- A, B, C cells are close to guaranteed by orthogonality (Section 1); they check consistency only.
+- Coverage is narrow: all A cells use T = {0}; 5 of the 6 D cells are ring-type wirings, 1 is chain, none is
+  star. The law is tested mainly on ring-type (closed-form) wirings.
+- Mixed-support cells (X) are not predicted.
+- Synthetic labels lie inside the model class (trig monomials); real data (Gate 2) has a trainable encoder
+  that mixes inputs (Prop 9), so this test does not transfer automatically.
+- B/C equivalence tests are uncorrected across cells.
+
+10. EXPLORATORY (no decision attached)
+P1 = M3 - M3D per cell; M3 vs M3P; gap to Bayes; accuracy; X cells; non-converged sensitivity.
