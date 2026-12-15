@@ -1,0 +1,104 @@
+PRE-REGISTRATION - Gate 1: synthetic forward test of the dephased-twin support law
+Draft written by Claude, 15 Dec 2026. STATUS: DRAFT - not valid until the user reviews it, writes the
+approval timestamp below, and uploads this exact file to OSF BEFORE any Gate 1 run.
+
+Approved by user (date, time, Asia/Dhaka): ____________________   OSF link: ____________________
+
+0. WHAT IS ALREADY KNOWN (before this test)
+- Gate 0 (user run, 15 Dec 2026, files thesis-review/../qcal_master/theory/gate0/results/): for every wiring
+  and depth below, the exact Fourier support of each M3D output <Z_q> in the input angles was computed
+  (frequencies in {-1,0,+1}, stable over 3 random weight draws). Closed product form holds for ring and
+  ring_rev (every qubit is a control in every layer); other wirings have mixed supports.
+- M3P (no CNOTs, same single-qubit layers) has only degree-1 terms: output q depends on x_q alone.
+- Unitary M3 has degree-1 terms in all outputs at L >= 2 (Gate 0). The support law below is a claim about
+  M3D and P2 = M3D - M3P only. P1 = M3 - M3D is exploratory.
+- MedMNIST penalties were seen before the support counts were computed. Nothing here re-uses them.
+- Closest prior work (to cite): Seksaria et al. 2026 (arXiv 2611.05079), Mancilla & Tagliani 2026
+  (arXiv 2607.15815), Torchane 2026 (NeurIPS). This test is a wiring-specific support prediction for the
+  dephased twin, not a general "which tasks need entanglement" claim.
+
+1. HYPOTHESIS (support law)
+With expectation readout <Z_q> and a linear head, a frozen one-feature-per-qubit encoding and labels built
+from a single trig monomial on an input subset T, the sign of P2 is set by where T sits in the supports:
+  Case A: T in the M3P support but in NO M3D output support        -> P2 > 0   (dephased twin cannot see T)
+  Case B: T in NEITHER support                                     -> P2 ~ 0   (both blind)
+  Case C: T in BOTH supports                                       -> P2 ~ 0
+  Case D: T is the ONLY pattern of some M3D output, not in M3P     -> P2 < 0   (dephased twin can, M3P cannot)
+  Case X: T appears only inside a MIXED M3D output (several patterns) -> no prediction (exploratory)
+
+2. DESIGN
+Inputs: x in R^4, each x_i ~ Uniform[-pi, pi), independent. Encoder frozen: angle_q = x_q (no Linear layer,
+no tanh). Readout: <Z_q>, q = 0..3. Head: Linear(4, 2), softmax, cross-entropy (NLL in nats).
+Labels: m_T(x) = PROD_{i in T} cos(x_i + phi_i); y ~ Bernoulli(sigmoid(k * m_T(x))), k = 5.
+  phi_i drawn once from Uniform[-pi, pi) with numpy rng seed 2026 and fixed for all cells.
+  The Bayes-optimal test NLL is computed exactly per sample from sigmoid(k * m_T) and reported per cell.
+Label subsets T: {0}, {1,3}, {0,2}, {0,1}.
+Configurations (n = 4 qubits): ring L1, ring L2, ring L3, ring_rev L2, chain L2, star L2
+  (edge lists exactly as in the Gate 0 notebook, Cell 4).
+Models: M3P (no CNOT, depth L matched to the config), M3D (wiring, full Z-dephasing of each control before
+  its CNOT, p = 1), M3 (same wiring, unitary). Same weight creation as the main code (FastVQC family).
+Data sizes per seed: train 500, val 500, test 5,000 (new draw per seed; same data for M3P, M3D, M3 within a
+  seed and label).
+Seeds: 301, 302, ..., 310 (10 seeds; seed sets data draw and weight init).
+Training: Adam, early stopping on val NLL (eval every 50 steps, patience 10 evals, max 3,000 steps), best
+  val checkpoint evaluated on test.
+LR: grid {3e-3, 1e-2, 3e-2}; sweep seeds 42 and 100 (own data draws); per (model, config, label) choose the
+  LR with the lowest mean val NLL; M3P LR chosen per (depth, label).
+Run count: main 6 configs x 4 labels x 2 models (M3, M3D) x 10 seeds = 480; M3P 3 depths x 4 labels x 10 =
+  120; total main 600. LR search 3 LRs x 2 sweep seeds x 60 model-cells = 360. Grand total 960.
+Outputs (CSV, resumable): g1_lr_search.csv, g1_runs.csv (one row per run: model, config, depth, label, seed,
+  lr, best_step, train/val/test NLL, test acc, Bayes test NLL, converged flag).
+
+3. CELL TABLE (prediction for every cell, taken mechanically from the Gate 0 support output)
+M3D supports at the configs used (Gate 0, Cell 7):
+  ring L1:     [{1,2,3}], [{0,1}], [{0,1,2}], [{0,1,2,3}]
+  ring L2:     [{0,1,3}], [{0,2,3}], [{1,3}], [{0,2}]
+  ring L3:     [{1}], [{1,2}], [{2,3}], [{0,3}]
+  ring_rev L2: [{0,2}], [{1,2,3}], [{0,2,3}], [{1,3}]
+  chain L2:    [{0}], [{1}], [{0,2}], [{3},{1,3},{0,2,3},{0,1,2,3}]
+  star L2:     [{0}], [{1},{0,1}], [{2},{0,2}], [{3},{0,3}]
+
+  T \ config   ring L1  ring L2  ring L3  ring_rev L2  chain L2  star L2
+  {0}          A        A        A        A            C         C
+  {1,3}        B        D        B        D            X         B
+  {0,2}        B        D        B        D            D         X
+  {0,1}        D        B        B        B            B         X
+Counts: A 4 cells, B 9, C 2, D 6, X 3 (24 cells).
+Note on ring L3 with T = {0}: M3D has a degree-1 output, but on input 1, not input 0 -> Case A.
+
+4. CONTRAST AND STATISTICS
+Per cell and seed: P2_s = testNLL(M3D) - testNLL(M3P) (paired by seed). Cell estimate = mean over 10 seeds.
+CI: seed bootstrap, B = 20,000, numpy rng seed 1. One-sided p: exact sign-flip test over 2^10 patterns.
+Margin: 0.05 nats (same as the main study).
+  A cells: success if mean > +0.05 and 95% CI lower bound > 0. Holm over the 4 A cells (one-sided p).
+  B and C cells: success if the 90% CI lies inside [-0.05, +0.05] (TOST at alpha 0.05).
+  D cells: success if mean < -0.05 and 95% CI upper bound < 0. Holm over the 6 D cells.
+  X cells: report only.
+
+5. DECISION RULE (fixed now)
+PRIMARY (support law for the dephased twin):
+  PASS  if all 4 A cells succeed (after Holm) AND at least 10 of the 11 B+C cells succeed.
+  FAIL  otherwise.
+SECONDARY (interaction helps where the support says so):
+  SUPPORTED if at least 5 of the 6 D cells succeed (after Holm); PARTIAL if 3-4; NOT SUPPORTED if <= 2.
+Stop rule: if PRIMARY = FAIL, Gate 2 (MedMNIST forward test) is NOT run; result is written up as negative.
+
+6. VALIDITY CHECKS (run before training; stop on failure)
+K1 M3D with p = 0 equals M3 (unitary) for every config, max diff < 1e-12.
+K2 PPT of the final M3D state, all bipartitions, min eigenvalue > -1e-12.
+K3 M3D outputs match the Gate 0 support (Fourier check repeated at the start of the notebook).
+K4 Label check per seed: class balance between 0.35 and 0.65; Bayes NLL reported.
+K5 M3P with depth L has no CNOT (support check: every output degree-1 only).
+Run-level: a run is "not converged" if it ends at max steps with val NLL still falling over the last 5 evals;
+  such runs are kept and reported; a sensitivity analysis drops them. No other exclusions.
+
+7. LIMITATIONS STATED NOW
+- Case B and C cells: when neither model can see T, both are near chance, so equivalence is easy to pass.
+  These cells mainly guard against the law predicting differences that do not exist.
+- Mixed-support cells (X) are not predicted; the law as tested covers single-pattern outputs only.
+- Synthetic labels are built inside the model class (trig monomials); real data (Gate 2) has a trainable
+  encoder that mixes inputs (Prop 9), so this test does not transfer automatically.
+- LR grid edges (3e-3, 3e-2) will be reported.
+
+8. EXPLORATORY (no decision attached)
+P1 = M3 - M3D per cell; M3 vs M3P; gap to Bayes NLL; accuracy; X cells; non-converged sensitivity.
