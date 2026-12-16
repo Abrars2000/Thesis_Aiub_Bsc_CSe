@@ -1,7 +1,7 @@
 PRE-REGISTRATION - Gate 2: MedMNIST forward test of the dephased-twin support law
-Draft v1 written by Claude, 16 Dec 2026, 11:30 Dhaka. STATUS: DRAFT - waiting for the user's review and "approved".
+Draft v1 written by Claude, 16 Dec 2026, 11:30 Dhaka. STATUS: APPROVED (v1, unchanged).
 
-Approved by user (date, time, Asia/Dhaka): ______________________
+Approved by user (date, time, Asia/Dhaka): 16 Dec 2026, 11:20 (05:20 UTC), message "approve" in the project thread.
 Any later edit must be a dated addendum at the end of this file, never a change above it.
 
 0. WHY GATE 2, AND WHAT IS ALREADY KNOWN
@@ -108,3 +108,46 @@ Sensitivity (reported, no decision): (i) without OrganAMNIST (known feature-cach
 - LR grid edge (3e-3) was often chosen in follow-up A and Task 6; kept the same grid for comparability (limitation).
 - OrganAMNIST feature-cache difference (known); M3P reference is reused, not re-run.
 - Fallback wirings, if used, are not blind (Task 6 A1 seen).
+
+======================================================================================================================
+ADDENDUM 1 - 16 Dec 2026, about 11:50 Dhaka. Written BEFORE any Stage 2b training. User's choice on the decision card
+"Which wirings should Stage 2b train?": "Only truly new wirings (U8, U5, U6)" (16 Dec 2026, 11:46 Dhaka).
+
+A1.1 Stage 2a result (user run, 16 Dec 11:41; files thesis-review/audit/gate2/results_2a/): checks pass (p = 0 vs unitary
+  9.44e-16; PPT min -2.99e-16), S0 PASS (all 8 reference wirings equal Gate 0), band limit + reconstruction PASS,
+  supports stable over 3 draws. d1 at L = 2: U1 0, U2 0, U3 4, U4 3, U5 3, U6 4, U7 4, U8 1.
+  The Section 3 rule selected U1 (LOW), U4, U5 (MID), U3 (HIGH).
+
+A1.2 Design error found before training (Claude). In the MedMNIST model the angles are tanh(Linear(512 -> 4)) x scale,
+  followed by the circuit and a Linear head. Renaming the qubits (a permutation) only permutes rows of the encoder and
+  columns of the head, so a wiring and any qubit relabeling of it define the SAME model class (initial values are
+  equal in distribution). Exact relabelings found (edge lists, order kept; same-control CNOTs commute):
+    U1 ring_skip = ring, U2 ring_flip = ring_rev, U3 star_q2 = star, U4 path_alt = chain, U7 pairs_cross = pairs.
+  Their MedMNIST results were already seen (A1 for all; P2 for ring, chain, star). They are NOT blind.
+  Note: Gate 1 used a FROZEN one-feature-per-qubit encoder, where relabeling is not free; Gate 1 is not affected.
+
+A1.3 Change (replaces the candidate pool of Section 3, rule otherwise unchanged): candidates equal, up to a qubit
+  relabeling, to any wiring already run on MedMNIST with any model are removed. Remaining pool, list order:
+  U5 tri_tail (d1 3), U6 tree_fork (d1 4), U8 ring_chord (d1 1). Only 3 remain, so all 3 are used:
+    LOW  = U8_ring_chord [(0,1),(1,2),(2,3),(3,0),(0,2)]  d1 1
+    MID  = U5_tri_tail   [(0,1),(1,2),(2,0),(2,3)]        d1 3
+    HIGH = U6_tree_fork  [(0,1),(1,2),(1,3)]              d1 4
+  Spread = 3 (>= 2). No identical supports. No fallback wiring used.
+  L = 2 supports (Stage 2a), outputs q0..q3:
+    U8: {0,2} | {0,2,3} | {0} | {0,1,3}
+    U5: {2} | {0,2} | {1} | {3};{1,3};{0,2,3};{0,1,2,3}
+    U6: {0} | {1} | {2};{0,2};{1,2};{0,1,2} | {3};{0,3};{1,3};{0,1,3}
+  Pre-registered predictions now fixed: P2(U8) > P2(U6) by more than 0.05 (G2-1); per-unit slope of P2 on d1 over
+  (U8, U5, U6) < 0 (G2-2). Section 5 statistics and Section 6 decision rule unchanged (G2-2 uses 3 wirings, not 4).
+  Limitation added: no new wiring has d1 = 0, so G2-1 is d1 1 vs 4 (weaker contrast than ring vs star).
+
+A1.4 Run count: per dataset 3 models x (27 LR search + 30 main) = 171; x 5 datasets = 855; + anchor 10 = 865 runs.
+  LR grid, seeds and sizes unchanged.
+
+A1.5 Anchor reference (practical change, before training): the anchor re-runs M3D ring on BloodMNIST size 50, 10 A-lite
+  seeds, at the LR chosen for M3D in follow-up C "lrwide" (file c_runs_lrwide_bloodmnist.csv, which reproduced the
+  original runs exactly and is already an input of the Task 5b / Task 6 notebooks), and must match its test NLL per
+  seed within 1e-6. Reason: the run notebooks are copies of the Task 6 notebooks, which have this file attached.
+
+A1.6 Model names in the code: M3DRC = U8 ring_chord, M3DTT = U5 tri_tail, M3DTF = U6 tree_fork (all fully dephased,
+  p = 1, depth 2, Z readout, same encoder/head/training code as follow-up A).
