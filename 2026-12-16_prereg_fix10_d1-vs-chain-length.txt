@@ -1,0 +1,123 @@
+PRE-REGISTRATION - Fix 10: does the support count d1 predict the dephased penalty when CNOT chain length is held fixed?
+Draft v1 written by Claude, 16 Dec 2026, about 23:05 Dhaka. STATUS: APPROVED (v1, unchanged).
+
+Approved by user (date, time, Asia/Dhaka): 16 Dec 2026, 22:56 (16:56 UTC), message "approve" in the project thread.
+Any later edit must be a dated addendum at the end of this file, never a change above it.
+
+0. WHY FIX 10, AND WHAT IS ALREADY KNOWN
+- Gate 2 (SUPPORTED, 16 Dec 2026, files thesis-review/audit/gate2/results_analysis/): on 3 unseen wirings,
+  P2 = M3D - M3P followed the order of d1 (ring_chord d1 1 > tri_tail d1 3 > tree_fork d1 4); G2-1 +0.1535, slope -0.052.
+- PROBLEM (found after Gate 2): the same 3 wirings are ALSO ordered by CNOT chain length (longest sequence of CNOT hops
+  inside one layer, Gate 3 definition chain_len): ring_chord 5, tri_tail 3, tree_fork 2. So Gate 2 cannot tell
+  whether d1 (the support count) or simply "longer CNOT chains" predicts the penalty.
+- Gate 3 (no training, all 418 four-qubit wiring classes, L = 2; file
+  qcal_master/theory/gate3/results/check_zip/results_gate3/gate3_candidates_L2.csv): Spearman(chain_len, d1) = -0.519,
+  so the two predictors are correlated but separable. Candidate pool counts (chain_len x d1, unseen classes, >= 3 edges,
+  quoted from the user's Gate 3 output):
+      d1:          0   1   2   3   4
+      chain_len 2  11  18  15  67  22
+      chain_len 4  18  31  17  12   0
+  All four cells {d1 0, d1 3} x {chain_len 2, chain_len 4} are filled, so a 2 x 2 factorial is possible.
+
+1. HYPOTHESES (L = 2, main A-lite setting, M3D only)
+H-F10a (key, support law): at FIXED chain length, wirings with d1 = 0 have a larger P2 than wirings with d1 = 3.
+H-F10b (support law, null for chain length): at FIXED d1, chain length 4 vs 2 changes P2 by less than 0.05 nats.
+Competing hypothesis (chain length): at fixed d1, longer chains give larger P2 (> +0.05).
+No hypothesis about P1 (unitary M3 is not run).
+
+2. WIRING SELECTION RULE (mechanical; applied by the notebook to gate3_candidates_L2.csv BEFORE any training;
+   the selected edge lists are written into an addendum to this file before the training notebooks are run)
+Pool = rows of gate3_candidates_L2.csv (already: L = 2, >= 3 edges, not one of the 11 named reference wirings,
+  one row per class up to qubit relabeling and commuting-gate order) with M3D_stable = True, and further removing
+  (a) any class whose M3D_patterns string is identical to that of any wiring already run on MedMNIST with any model
+      (ring, ring_rev, chain, chain_rev, star, fan_in, pairs, all, ring_chord, tri_tail, tree_fork; patterns from
+      gate3_wirings_n4.csv at L = 2), and
+  (b) nothing else.
+Cells: LL = (d1 0, chain_len 2), LH = (d1 0, chain_len 4), HL = (d1 3, chain_len 2), HH = (d1 3, chain_len 4).
+Edge-count matching: E* = the number of edges that occurs in all 4 cells; if several, the one with the largest
+  minimum count over the 4 cells; ties -> smaller E*. If no E* exists, drop matching and record this.
+Within each cell (restricted to n_edges = E* if it exists): pick ONE class with numpy default_rng(2026), cells in the
+  order LL, LH, HL, HH, using rng.choice on the rows sorted by the "edges" string.
+Distinctness: if two selected classes have identical M3D_patterns, redraw the later cell (same rng stream).
+The edge list is used in the order stored in the file (a valid gate order of the class).
+Recorded for every selected wiring (descriptive, no decision): n_edges, n_controls, n_targets, C*, M3D_maxdeg, M3_d1.
+
+3. DESIGN (identical to Gate 2b / Task 6 / follow-up A, so P2 values are comparable)
+Model: M3D with wiring w, depth 2, full Z-dephasing of every control before its CNOT, Z readout, same encoder, head,
+  feature cache and training code as A-lite (FastVQC family; exact copies). Model ids M3DF1..M3DF4 = LL, LH, HL, HH.
+Datasets: OrganAMNIST, BloodMNIST, PathMNIST, BreastMNIST, DermaMNIST. Sizes 10, 25, 50 per class. Seeds: the 10 A-lite
+  seeds. Unit = (dataset, size, seed): 150 units.
+LR: grid {3e-4, 1e-3, 3e-3}, sweep seeds 42, 100, 123, chosen per (wiring, dataset, size) by mean val NLL.
+Reference M3P: the A-lite M3P run of the same unit (reused, not re-run).
+Anchor: M3D ring, BloodMNIST size 50, 10 seeds, LR from c_runs_lrwide_bloodmnist.csv; |test NLL diff| < 1e-6 else STOP.
+Runs: 4 wirings x (150 main + 135 LR search) = 1,140, + 10 anchor = 1,150. 5 notebooks (one per dataset, ~228 runs
+  each + anchor in BloodMNIST), same Kaggle inputs as Gate 2b.
+
+4. CONTRASTS AND STATISTICS
+P2_w(u) = test NLL(M3D wiring w) - test NLL(M3P), same unit u.
+F10-1 (H-F10a, key): D_d1(u) = [P2_LL + P2_LH]/2 - [P2_HL + P2_HH]/2.
+  Success: mean > +0.05 AND 95% CI lower bound > 0 AND one-sided p < 0.05 after Holm (over F10-1 and F10-2b).
+F10-2 (H-F10b): D_cl(u) = [P2_LH + P2_HH]/2 - [P2_LL + P2_HL]/2.
+  F10-2a equivalence: 90% seed-bootstrap CI inside (-0.05, +0.05) (TOST, uncorrected, stated now).
+  F10-2b direction (chain hypothesis): mean > +0.05 AND CI lower > 0 AND Holm one-sided p < 0.05.
+Interaction (descriptive): (P2_LL - P2_HL) - (P2_LH - P2_HH).
+CI: seed bootstrap (resample 10 seeds with all their units), B = 20,000, numpy rng seed 1. p: exact sign-flip over the
+  10 seed means. Margin 0.05 nats.
+
+5. DECISION RULE (fixed now)
+SUPPORTED (support law, not chain length): F10-1 success AND F10-2a equivalence.
+PARTIAL (both matter): F10-1 success AND F10-2b success.
+PARTIAL-UNCLEAR: F10-1 success, F10-2 neither equivalent nor F10-2b success.
+CHAIN LENGTH, NOT d1: F10-1 fails AND F10-2b succeeds.
+NOT SUPPORTED: any other outcome.
+Consequence for the paper:
+  SUPPORTED -> "with CNOT chain length held fixed, the support count still predicted the dephased penalty".
+  PARTIAL / PARTIAL-UNCLEAR -> Gate 2 wording must add "partly confounded with chain length".
+  CHAIN LENGTH or NOT SUPPORTED -> Gate 2 result must be reported as "consistent with d1 AND with chain length;
+  Fix 10 did not separate them in favour of d1"; the support law is then claimed only for synthetic labels (Gate 1).
+Stop rule: no new wirings, no new predictor, no re-run under the Fix 10 name.
+
+6. VALIDITY CHECKS
+K1 M3D(p = 0) equals unitary < 1e-12. K2 PPT min eigenvalue > -1e-12. K3 at the start of every notebook: support of
+  the 4 selected wirings recomputed (Gate 0 method) must give the d1 and chain_len of Section 2; else STOP.
+Anchor repro (Section 3). Run level: stopped at max steps, non-finite, LR at grid edge (reported).
+Sensitivity (reported, no decision): without OrganAMNIST; per size; per dataset.
+
+7. EXPLORATORY (no decision)
+- Frozen fit from Gate 2 (P2 = a + b d1 on old + Gate 2 wirings) -> predicted P2 of the 4 new wirings vs observed.
+- OLS over all wirings with M3D runs: P2 ~ d1 + chain_len (seed means), labelled partly post hoc.
+- n_edges, n_controls, M3D_maxdeg as alternative descriptors.
+
+8. LIMITATIONS STATED NOW
+- One wiring per cell: a cell effect cannot be separated from that wiring's other features.
+- chain_len is one definition of "chain length" (hops within one layer); other definitions are not tested.
+- d1 values only 0 vs 3 (d1 4 has no chain_len 4 class).
+- Same LR grid as before (3e-3 edge often chosen); OrganAMNIST cache difference; M3P reused.
+
+======================================================================================================================
+ADDENDUM 1 - 16 Dec 2026, about 23:15 Dhaka. Written BEFORE any Fix 10 training.
+
+A1.1 Selection result (user ran qcal_fix10_select.ipynb, 16 Dec 2026 ~23:07 Dhaka; file results_select/fix10_selection.csv;
+  the printed output was not sent, only the CSV). E* = 6 edges. Selected (edge list = gate order used in training):
+    M3DF1 LL d1 0 chain_len 2: [(0,1),(2,0),(3,0),(2,3),(1,2),(3,1)]  controls 4 targets 4 C* True  maxdeg 3 M3_d1 3
+         M3D support (bitmasks q0;q1;q2;q3): 6;9;5;11                   cell size 6,  draw index 5
+    M3DF2 LH d1 0 chain_len 4: [(0,1),(0,2),(1,2),(3,1),(2,3),(3,0)]  controls 4 targets 4 C* True  maxdeg 3 M3_d1 3
+         M3D support: 12;10;13;3                                       cell size 16, draw index 2
+    M3DF3 HL d1 3 chain_len 2: [(0,1),(0,2),(0,3),(1,2),(3,1),(3,2)]  controls 3 targets 3 C* False maxdeg 4 M3_d1 4
+         M3D support: 1;3;4|6|13|15;8                                  cell size 16, draw index 0
+    M3DF4 HH d1 3 chain_len 4: [(0,1),(2,0),(0,3),(3,1),(3,2),(2,1)]  controls 3 targets 4 C* False maxdeg 3 M3_d1 4
+         M3D support: 12;2|7|11|14;8;1                                 cell size 5,  draw index 3
+  All four have 6 edges, so edge count is matched. Spread in d1 = 3, in chain_len = 2.
+
+A1.2 Limitation found from the selection, stated BEFORE training (no change to the rule or tests):
+  In this draw, d1 is aligned with C* (closed-form condition) and with the number of control qubits: both d1-0 wirings
+  are C* with 4 controls, both d1-3 wirings are non-C* with 3 controls. So F10-1 tests "d1 (together with C* and
+  control count)" at fixed chain length; it cannot say which of these three carries the effect. Whether d1 = 0 forces
+  C* in general was not checked. Chain length (F10-2) is not affected by this alignment within each d1 level.
+  Paper wording if SUPPORTED: "the support count (which here coincided with C* and the number of control qubits),
+  not CNOT chain length, predicted the dephased penalty".
+
+A1.3 Run files: thesis-review/audit/fix10/notebooks_f10/qcal_fix10_<dataset>.ipynb (5; = Gate 2b notebooks with the
+  Gate 2b cell replaced by f10_cell.py, built by make_f10_cell.py). Kaggle inputs identical to Gate 2b. Outputs:
+  results_f10/f10_lr_search_<ds>.csv, f10_runs_<ds>.csv, f10_anchor_bloodmnist.csv, zip f10_<ds>.zip.
+  Run count unchanged: 4 x (108/4 LR + 120/4 main) per dataset = 228 x 5 = 1,140 + anchor 10 = 1,150.
