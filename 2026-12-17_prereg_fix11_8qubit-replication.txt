@@ -1,0 +1,94 @@
+PRE-REGISTRATION - Fix 11: 8-qubit replication of the dephased-twin result (follow-up C protocol, setting "q8")
+Draft v1 written by Claude, 17 Dec 2026, about 09:45 Dhaka. STATUS: APPROVED (v1, unchanged).
+
+Approved by user (date, time, Asia/Dhaka): 17 Dec 2026, 09:34 (03:34 UTC), message "approve" in the project thread.
+Any later edit must be a dated addendum at the end of this file, never a change above it.
+
+0. WHY FIX 11, AND WHAT IS ALREADY KNOWN
+- Reviewer-type limitation: all results use 4 qubits, plus one 6-qubit replication (follow-up C "q6").
+- Known (follow-up C, 10 Dec 2026, files thesis-review/audit/followup_C/results_C/): at 6 qubits, P2 = M3D - M3P = +0.499
+  (G1 supported, Holm 2e-5); P1 = M3 - M3D = -0.109 [-0.160, -0.061] (unitary better; equivalence NOT shown).
+  At 4 qubits (main): P2 +0.244, P1 about 0 (within +-0.05).
+- Fix 11 asks: does the same pattern hold at 8 qubits, with the identical recipe?
+
+1. HYPOTHESES (setting q8; identical to follow-up C G1/G2 so the result is directly comparable to q6)
+Q8-1 (key): P2 = test NLL(M3D) - test NLL(M3P) > 0 at 8 qubits.
+Q8-2: P1 = test NLL(M3) - test NLL(M3D): equivalence within +-0.05 nats; if not equivalent, the sign is reported
+  (no direction is predicted: at 4 qubits P1 was about 0, at 6 qubits P1 < 0).
+Support-law prediction (no training, fixed now): the notebook computes, BEFORE any training, the Fourier support of the
+  8-qubit M3D outputs at L = 2 (Gate 0/3 method) and prints d1. If d1 = 0 (no additive term, as for the 4-qubit ring),
+  the support law expects a clearly positive P2. The value of d1 is recorded in an addendum before the runs are analysed.
+
+2. DESIGN (= follow-up C setting q6, with n_qubits = 8; one Kaggle copy per dataset)
+Backbone ResNet-18 (frozen, 64 px features, same feature cache), 50 images per class, datasets OrganAMNIST, BloodMNIST,
+  PathMNIST, main seeds 5, 13, 37, 71, 113, 211, 307, 607, 1009, 2027 (the q6 seeds).
+Head: Linear(512 -> 8) -> tanh x pi/2 -> circuit (depth 2, RY/RZ layer, CNOT ring 0->1->...->7->0, final RY, Z readout)
+  -> Linear(8 -> classes). Same init (vqc_init_scale 0.1), optimiser, early stopping, everything else as follow-up C.
+Models: M3 (unitary ring, exact state vector), M3P (no CNOTs), M3D (full Z-dephasing of every control before its CNOT).
+LR: own LR per (model, dataset) from {3e-4, 1e-3, 3e-3}, sweep seeds 42, 100, 123, lowest mean val NLL (follow-up C rule).
+Runs: per dataset 3 models x (9 LR search + 10 main) = 57; x 3 = 171; + 10 anchor runs (Section 3) = 181. 3 notebooks.
+
+M3D implementation at 8 qubits (stated now, before running): the density-matrix simulator used so far would take about
+  1.5-2 h per M3D run at 8 qubits (q6 M3D runs took 320-475 s; cost grows 16x from 6 to 8 qubits). M3D is therefore
+  computed with the Prop 10 closed form <Z_q> = PROD over the GF(2) symbol set S_q of cos(.), which is EXACT for the
+  CNOT ring (C* condition; Gate 3: closed form held in 735/735 C* rows, Prop 10 check up to 8.9e-16 at n = 2, 4, 6).
+  It is the same function of the same parameters, so the model, its gradients and its initial values are unchanged.
+  Checks (Section 3) must show equality with the density simulator at 8 qubits before any training.
+Entanglement diagnostics (c_diag negativity etc.) are NOT computed at 8 qubits (cost); not needed for any test.
+
+3. VALIDITY CHECKS (stop on failure)
+K1 closed form vs DephasedRingVQC (density) at n = 8, L = 2, 6 random inputs, random weights U(-pi, pi) and model-init
+   weights: max |difference| < 1e-12; gradient w.r.t. all circuit weights and inputs: max |difference| < 1e-10.
+K2 the same at n = 4 and n = 6.
+K3 M3 (FastVQC) at 8 qubits equals PennyLane default.qubit on 4 random inputs (< 1e-10) (existing follow-up C check).
+K4 same-seed initial values: M3, M3P, M3D heads draw identical encoder, circuit and head weights (existing check).
+Anchor (BloodMNIST notebook only, run first): M3D at 6 qubits (setting q6, BloodMNIST, 10 seeds, the LR selected in
+   c_lr_used_q6_bloodmnist.csv) re-run with the closed form; test NLL compared with c_runs_q6_bloodmnist.csv.
+   PASS if at least 8 of 10 seeds match within 1e-6 and every non-matching seed stopped at a different best_step
+   (early-stopping path changed by rounding). Otherwise STOP and report.
+Run level (reported): converged, stopped at max steps, non-finite, LR at the grid edge (3e-3).
+
+4. STATISTICS (same as follow-up C)
+Units: 3 datasets x 10 seeds = 30 (dataset, seed) units.
+Q8-1: two-sided sign-flip test over the 30 units (200,000 draws, rng 1). SUPPORTED if p < 0.05 AND mean > 0
+  (single primary test, no correction). Also reported: seed-bootstrap 95% CI (10 seeds, B = 20,000, rng 1) and exact
+  sign-flip over the 10 seed means.
+Q8-2: 95% seed-bootstrap CI inside +-0.05 -> EQUIVALENT; else the sign of the mean (unitary better / worse), with CI.
+Descriptive: A1 = M3 - M3P, per-dataset means, accuracy, ECE, LR choices.
+
+5. DECISION RULE AND WORDING (fixed now)
+Q8-1 SUPPORTED -> "the dephased-twin interaction penalty (P2 > 0) replicated at 4, 6 and 8 qubits in simulation".
+Q8-1 NOT SUPPORTED -> report as a failed replication at 8 qubits; the paper limits P2 claims to 4-6 qubits.
+Q8-2 is reported as found; no claim of "entanglement adds nothing" beyond the 4-qubit main setting in any case.
+Stop rule: no extra qubit counts, no grid change, no re-run under the Fix 11 name.
+
+6. EXPLORATORY (no decision)
+- Trend across qubit number on the same 3 datasets: 4 qubits (follow-up C lrwide, size 50, A-lite seeds; different
+  seeds), 6 qubits (q6), 8 qubits (q8). Different seeds at 4 qubits -> descriptive only.
+- P1 trend with qubit number (is the unitary advantage of q6 larger at 8 qubits?).
+- d1 and degree of the M3D outputs at n = 4, 6, 8 (L = 2) next to P2.
+
+7. LIMITATIONS STATED NOW
+- Simulation only; no hardware at 8 qubits. 3 datasets, size 50 only.
+- M3D via the exact closed form instead of the density simulator (checked K1-K2 + anchor).
+- No entanglement diagnostics at 8 qubits.
+- Same 3-rate LR grid as q6 (edge choices reported, grid not extended).
+- Encoder 512 -> 8 has more parameters than 512 -> 4; differences between qubit numbers mix width and qubit count.
+
+======================================================================================================================
+ADDENDUM 1 - 17 Dec 2026, about 10:05 Dhaka. Written BEFORE any Fix 11 run (found while writing the code).
+
+A1.1 Anchor tolerance. Training runs in float32 (complex64). The closed form and the density simulator are the same
+  function, but their float32 rounding differs (~1e-7 per output), and over ~1,000 Adam steps such differences can
+  move the trajectory slightly. A 1e-6 match per seed may therefore fail although both implementations are exact.
+  The anchor PASSES if EITHER the original rule holds (>= 8/10 seeds within 1e-6 and every non-matching seed has a
+  different best_step) OR the float32 rule holds: mean |test NLL diff| over the 10 seeds < 0.01 nats AND
+  max |diff| < 0.05 nats (both far below the q6 P2 of +0.499 and the 0.05 margin). Both are printed. Otherwise STOP.
+  The exactness of the closed form itself is tested in float64 by K1/K2 (< 1e-12), which is unchanged.
+A1.2 Cost reductions in the inherited follow-up C self-checks (Cell 11, section 8): at 8 qubits they use 4 random
+  inputs instead of 64 (the partial-transpose check over all 127 bipartitions at every step is slow at 256 x 256).
+  Same asserts.
+A1.3 K1/K2 also compare Bloch vectors and the per-run statistics (Bloch length, Q, mean |C|) of the closed form with
+  the density simulator, because the training code records them after every run.
+A1.4 Files: notebooks thesis-review/audit/fix11/notebooks_f11/qcal_fix11_q8_<dataset>.ipynb (builder make_fix11.py),
+  outputs f11_<dataset>.zip (c_lr_search_q8_*, c_lr_used_q8_*, c_runs_q8_*, f11_checks.txt, anchor CSV in Blood).
