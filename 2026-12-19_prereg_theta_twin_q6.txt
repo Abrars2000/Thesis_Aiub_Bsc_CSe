@@ -1,0 +1,57 @@
+PRE-REGISTRATION: theta-twin test (coherent but non-entangling control), 6 qubits, MedMNIST
+Written 19 Dec 2026, ~21:30 Dhaka, BEFORE any training of the theta-twin. Status: APPROVED by user 19 Dec 2026, 23:57 Dhaka ("approve"), before any theta-twin training. Run cell has a 10.5 h time guard + resume (no design change).
+Basis: no-training check theta_twin_check.ipynb (run 19 Dec, results in results/): T1/T2/T3/T6 pass, GO rule pass.
+
+1. QUESTION
+At 6 qubits the unitary ring M3 beats its dephased twin M3D (follow-up C q6: P1 = M3 - M3D = -0.109 test NLL).
+M3 differs from M3D in two linked ways: it creates entanglement AND it keeps the control qubits' coherence.
+Can a circuit that keeps part of the control coherence but creates NO entanglement recover part of that gain?
+
+2. MODELS
+M3T(theta): M3 circuit (CNOT ring, 6 qubits, depth 2, Z readout, same parameters, same initial values).
+After every CNOT the control is measured non-selectively in basis RY(theta)|k>.
+theta = 0 is exactly M3D; every theta gives a separable state (checked: PPT >= 0 on all cuts).
+Arms: M3T90 (PRIMARY: no degree-1 terms, degree-2 terms present, like M3's extra terms in Step 3b)
+      M3T60 (SECONDARY: highest measured control coherence in the check, but adds degree-1 terms).
+M3, M3D, M3P: NOT re-run; taken from follow-up C q6 (same notebook, seeds, subsets, own LR).
+
+3. DESIGN
+Datasets OrganAMNIST, BloodMNIST, PathMNIST; size 50 per class; ResNet-18 features; follow-up C q6 seeds
+5,13,37,71,113,211,307,607,1009,2027. Own LR per (dataset, arm): grid 3e-4/1e-3/3e-3, sweep seeds 42/100/123,
+lowest mean validation NLL. Primary metric: test NLL. Unit = dataset x seed (30 paired units per arm).
+Anchor: M3D re-run for seeds 5 and 13 on each dataset in each copy; test NLL must equal follow-up C within 1e-6,
+otherwise STOP (pairing with follow-up C is invalid).
+Runs: per copy 2 anchor + 9 LR + 10 main = 21; 6 copies (3 datasets x 2 arms) = 126 runs.
+In-cell checks (stop on fail): C1 theta 0 == M3D, C2 same init as M3/M3D, C3 PPT >= 0, C4 M3T != M3D and != M3,
+C5 gradients flow.
+
+4. TESTS (seed bootstrap of unit differences, B = 20000, rng 1; exact sign-flip p over 30 units)
+T-1 (PRIMARY, directional): G90 = NLL(M3D) - NLL(M3T90).  SUPPORTED if 95% CI lower bound > 0 and Holm p < 0.05.
+T-2 (PRIMARY, classification): R90 = NLL(M3) - NLL(M3T90).
+     EQUIVALENT if the 90% CI lies inside +-0.05; M3 BETTER if 95% CI upper < 0; M3T90 BETTER if 95% CI lower > 0;
+     otherwise INCONCLUSIVE.
+Holm over the two primary p-values (T-1 one-sided, T-2 two-sided).
+T-3 (SECONDARY, uncorrected, labelled): same two contrasts for M3T60.
+Sensitivity: without OrganA; per dataset (descriptive).
+Exploratory: share recovered = mean G / mean (NLL(M3D) - NLL(M3)); accuracy; LR at grid edge counts.
+
+5. WHAT EACH RESULT MAY BE CALLED
+T-1 supported + T-2 equivalent: "a non-entangling control that keeps control coherence reproduces the 6-qubit
+  unitary gain; the gain does not require entanglement (in this setting)".
+T-1 supported + T-2 M3 better: "control coherence without entanglement recovers part of the gain; the rest is tied
+  to entanglement OR to coherent effects this twin does not keep" (not separable further).
+T-1 not supported: "this non-entangling twin does not recover the gain"; this does NOT show that entanglement causes
+  it (M3T keeps coherence only partly and changes the function class).
+Never: "entanglement helps", "entanglement has no effect", "fully separates entanglement and coherence", "first".
+Always state: M3T changes the reachable Fourier terms (degree-1 at 60 deg), so it partly, not fully, separates
+the two resources. Control coherence is non-monotone in theta (peak near 45-60 deg), so theta is not a dose.
+
+6. STOP RULES / DEVIATIONS
+Anchor or any check fails -> stop, report, no analysis. More than 3 of 10 main runs of a copy hitting max_steps
+-> flagged as limitation (not dropped). Non-finite NLL -> run reported, excluded only with a stated reason.
+Any change after approval is written as a dated addendum before the affected runs.
+
+ADDENDUM 1 (20 Dec 2026, ~00:10 Dhaka; before any theta-twin training result)
+An exact sign-flip over 30 units (2^30 patterns) is not feasible; the unit-level p-value uses 200,000 random sign
+patterns (rng 0), as in follow-up C, and the exact sign-flip over the 10 seed means is reported beside it.
+Analysis notebook: qcal_theta_twin_analysis.ipynb (builder make_tt_analysis.py).
