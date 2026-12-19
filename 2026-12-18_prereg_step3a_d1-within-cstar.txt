@@ -1,0 +1,86 @@
+PRE-REGISTRATION - Step 3a: does the support count d1 predict the dephased penalty INSIDE the C* class?
+Draft v1 written by Claude, 18 Dec 2026, about 19:30 Dhaka. STATUS: DRAFT - waiting for user approval.
+
+Approved by user (date, time, Asia/Dhaka): ____________________
+Any later edit must be a dated addendum at the end of this file, never a change above it.
+
+0. WHY STEP 3a
+- Gate 2 (SUPPORTED) and Fix 10 (SUPPORTED) showed that P2 = M3D - M3P follows d1 (number of M3D outputs with a
+  degree-1 Fourier term at L = 2). Fix 10 Addendum A1.2 and audit problem P-1 found a confound: in the 4-qubit,
+  L = 2 wiring space, every wiring with d1 0-2 is C* (every qubit is a CNOT control in every layer), and every non-C*
+  wiring has d1 3-4 (counted by Claude from gate3_wirings_n4.csv). In Fix 10 the d1-0 wirings were C* with 4 controls,
+  the d1-3 wirings non-C* with 3 controls. So d1, C* and the number of control qubits were never separated.
+- Step 3a holds C* (and so control count = 4), edge count, chain length and target count FIXED and varies only d1.
+- Pool (gate3_candidates_L2.csv, M3D_stable, cstar = True, n_edges 6, chain_len 3), counted by Claude from the file:
+      d1:              0   1   2   3
+      all targets     17  29  10   4
+      n_targets = 4   17  27   6   2
+  No class in this pool has an M3D support pattern identical to any wiring already run on MedMNIST (checked by Claude:
+  11 named wirings + 4 Fix 10 wirings).
+
+1. HYPOTHESES (L = 2, main A-lite setting, M3D only)
+H-3a-1 (key): among C* wirings matched on edges, chain length and targets, d1 = 0 gives a larger P2 than d1 = 3.
+H-3a-2 (dose): P2 decreases with d1 over d1 = 0, 1, 2, 3.
+Competing hypothesis (C* / control count is what matters): with C* fixed, P2 does not change with d1.
+No hypothesis about P1 (unitary M3 is not run).
+
+2. WIRING SELECTION RULE (mechanical; applied by a no-training notebook BEFORE any training; the selected edge lists are
+   written into Addendum 1 of this file before the training notebooks are run)
+Pool = rows of gate3_candidates_L2.csv with M3D_stable = True, cstar = True, n_edges = 6, chain_len = 3, n_targets = 4,
+  and M3D_patterns not identical to the L = 2 pattern of any wiring already run on MedMNIST (the 11 named wirings in
+  gate3_wirings_n4.csv and the 4 Fix 10 wirings in fix10_selection.csv). The notebook must print the 4 cell sizes and
+  STOP if any differs from 17 / 27 / 6 / 2.
+Cells W0, W1, W2, W3 = d1 0, 1, 2, 3. In this order, pick ONE class per cell with numpy default_rng(2026), rng.choice
+  on the cell rows sorted by the "edges" string.
+Distinctness: if two selected classes have identical M3D_patterns, redraw the later cell (same rng stream).
+Edge list used in the order stored in the file (a valid gate order of the class).
+Recorded (descriptive, no decision): n_controls, n_targets, M3D_maxdeg, M3_d1, M3D support bitmasks, cell size, draw index.
+
+3. DESIGN (identical to Fix 10 / Gate 2b, so P2 values are comparable)
+Model: M3D with wiring w, depth 2, full Z-dephasing of every control before its CNOT, Z readout; same encoder, head,
+  feature cache and training code as A-lite (exact copies). Model ids M3DW0..M3DW3.
+Datasets: OrganAMNIST, BloodMNIST, PathMNIST, BreastMNIST, DermaMNIST. Sizes 10, 25, 50 per class. The 10 A-lite seeds.
+  Unit = (dataset, size, seed): 150 units.
+LR: grid {3e-4, 1e-3, 3e-3}, sweep seeds 42, 100, 123, chosen per (wiring, dataset, size) by mean val NLL.
+Reference M3P: the A-lite M3P run of the same unit (reused, not re-run).
+Anchor: M3D ring, BloodMNIST size 50, 10 seeds, LR from c_runs_lrwide_bloodmnist.csv; |test NLL diff| < 1e-6 else STOP.
+Runs: 4 wirings x (150 main + 135 LR search) = 1,140, + 10 anchor = 1,150. 5 notebooks (one per dataset), same Kaggle
+  inputs as Fix 10. (Correction to the 18 Dec decision card, which said "about 600 runs": that counted only the main
+  runs; with the LR search the total is 1,150, the same as Fix 10.)
+
+4. CONTRASTS AND STATISTICS
+P2_w(u) = test NLL(M3D wiring w) - test NLL(M3P), same unit u.
+3a-1 (key): D(u) = P2_W0(u) - P2_W3(u).
+  Success: mean > +0.05 AND 95% CI lower bound > 0 AND one-sided p < 0.05 after Holm (over 3a-1 and 3a-2).
+3a-2 (dose): b(u) = OLS slope of P2_w(u) on d1 in {0,1,2,3} within unit u; summary = mean of b(u).
+  Success: 95% CI upper bound < 0 AND one-sided p < 0.05 after Holm.
+CI: seed bootstrap (resample the 10 seeds with all their units), B = 20,000, numpy rng seed 1. p: exact sign-flip over
+  the 10 seed means. Margin 0.05 nats.
+
+5. DECISION RULE (fixed now)
+SUPPORTED: 3a-1 AND 3a-2 succeed.   PARTIAL: exactly one succeeds.   NOT SUPPORTED: neither.
+Consequence for the paper:
+  SUPPORTED -> "with C*, control count, edge count, chain length and target count held fixed, the support count d1
+    still predicted the order of the dephased penalty" (problem P-1 resolved for these wirings).
+  PARTIAL -> report both numbers; d1 wording stays bounded ("partly separated from C*").
+  NOT SUPPORTED -> Gate 2 / Fix 10 results must be worded as "d1 together with C* and control count"; never claim d1
+    alone.
+Stop rule: no new wirings, no new predictor, no re-run under the Step 3a name.
+
+6. VALIDITY CHECKS
+K1 M3D(p = 0) equals unitary < 1e-12. K2 PPT min eigenvalue > -1e-12. K3 at the start of every notebook: support of the
+  4 selected wirings recomputed (Gate 0 method) must give the d1, chain_len, cstar of Section 2; else STOP.
+Anchor repro (Section 3). Run level: stopped at max steps, non-finite, LR at grid edge (reported).
+Sensitivity (reported, no decision): without OrganAMNIST; per size; per dataset.
+
+7. EXPLORATORY (no decision)
+- Frozen fit from Gate 2 (P2 = a + b d1) -> predicted P2 of the 4 new wirings vs observed.
+- Pooled OLS over all wirings with M3D runs: P2 ~ d1 + cstar + chain_len (seed means), labelled post hoc.
+- M3D_maxdeg as an alternative descriptor (see limitation below).
+
+8. LIMITATIONS STATED NOW
+- One wiring per d1 level: a level effect cannot be separated from that wiring's other features.
+- In this pool, d1 and M3D_maxdeg are correlated (counted by Claude: higher d1 tends to go with lower max degree), so
+  "fewer degree-1 terms" and "higher maximum degree" are not separated by this test.
+- Cell W3 has only 2 candidates, W2 only 6.
+- Same LR grid as before (3e-3 edge often chosen); OrganAMNIST cache difference; M3P reused.
