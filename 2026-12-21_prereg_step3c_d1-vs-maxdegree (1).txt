@@ -1,0 +1,95 @@
+PRE-SPECIFIED ANALYSIS PLAN - Step 3c: does d1 still predict the dephased penalty when MAXIMUM DEGREE is held fixed?
+Draft v1 written by Claude, 21 Dec 2026, about 19:50 Dhaka. STATUS: APPROVED (v1, unchanged).
+
+Approved by user (date, time, Asia/Dhaka): 21 Dec 2026, 19:54 (13:54 UTC), message "ok" in the project thread,
+  in reply to Claude's request to approve this plan with today's date. No training run of Step 3c existed at that time.
+Any later edit must be a dated addendum at the end of this file, never a change above it.
+
+0. WHY STEP 3c
+- Step 3a (SUPPORTED) held C*, controls, edges, chain length and targets fixed and found P2 = M3D - M3P falling with d1
+  (P2 W0..W3 = .254/.234/.201/.125). But in that draw max degree was 3/4/2/2 for d1 0/1/2/3, and the exploratory
+  Spearman(P2, max degree) was +0.738 (n = 4). So "fewer degree-1 outputs" and "higher maximum Fourier degree" were not
+  separated (Step 3a prereg Section 8 and Addendum A1.2).
+- Step 3c crosses the two in a 2 x 2 design: d1 in {0, 2} x M3D max degree in {3, 4}, with C*, 4 controls, 4 targets,
+  6 edges and chain length 4 held fixed in every cell, and TWO wirings per cell.
+- Pool (gate3_candidates_L2.csv: M3D_stable, cstar, n_edges 6, n_targets 4, chain_len 4, M3D pattern not equal to any
+  wiring already run on MedMNIST), counted by Claude from the file (descriptive read only):
+      cell  d1  maxdeg  candidates  degree multisets of the 4 outputs
+      A     0   3        9          (2,2,2,3) x4, (2,2,3,3) x5   [2 of the 11 C* rows here were removed as already run]
+      B     0   4        6          (2,3,3,4) x4, (3,3,3,4) x2
+      C     2   3        4          (1,1,2,3) x4
+      D     2   4        2          (1,1,2,4) x2
+  This is the only matched setting found in which all four cells are non-empty (other n_edges/chain/targets combinations
+  checked by Claude had an empty D cell).
+
+1. HYPOTHESES (L = 2, main A-lite setting, M3D only)
+H-d1 (our support-count claim): at fixed max degree, d1 = 0 gives a LARGER P2 than d1 = 2.
+H-md (competing, from the Step 3a exploratory correlation): at fixed d1, max degree 4 gives a LARGER P2 than 3.
+Both can be true. No hypothesis about P1 (unitary M3 is not run).
+
+2. WIRING SELECTION RULE (mechanical; no-training notebook BEFORE any training; result written into Addendum 1)
+Pool = gate3_candidates_L2.csv rows with M3D_stable = True, cstar = True, n_edges = 6, n_targets = 4, chain_len = 4,
+  and M3D_patterns not identical to the L = 2 pattern of any wiring already run on MedMNIST: 11 named wirings
+  (gate3_wirings_n4.csv), 4 Fix 10 wirings, 4 Step 3a wirings. The notebook prints the four cell sizes and STOPS if they
+  differ from A 9 / B 6 / C 4 / D 2.
+Cells in order A, B, C, D. In each cell, rows sorted by the "edges" string; draw TWO rows without replacement with
+  numpy default_rng(2026) (one stream for all cells); if the two have identical M3D_patterns, redraw the second.
+  (Cell D has exactly 2 rows, so both are used.)
+Model ids M3DA1, M3DA2, M3DB1, M3DB2, M3DC1, M3DC2, M3DD1, M3DD2 (1 = first draw). Edge list in the stored order.
+Recorded (descriptive): n_controls, degree multiset, sum of output degrees, M3_d1, support bitmasks, cell size, draws.
+
+3. DESIGN (identical to Step 3a v2, so P2 values are comparable)
+Model: M3D with wiring w, depth 2, full Z-dephasing of every control before its CNOT, Z readout; trained with the exact
+  closed form of Theorem 3 (valid for every C* wiring), as in Step 3a Addendum 2. Same encoder, head, feature cache,
+  training code, seeds and stopping rules as A-lite.
+Datasets: OrganAMNIST, BloodMNIST, PathMNIST, BreastMNIST, DermaMNIST. Sizes 10, 25, 50 per class. The 10 A-lite seeds.
+  Unit = (dataset, size, seed): 150 units.
+LR: grid {3e-4, 1e-3, 3e-3}, sweep seeds 42, 100, 123, chosen per (wiring, dataset, size) by mean val NLL.
+Reference M3P: the A-lite M3P run of the same unit (reused).
+Anchor: M3D ring (density simulator), BloodMNIST size 50, 10 seeds, LR from c_runs_lrwide_bloodmnist.csv;
+  |test NLL diff| < 1e-6 else STOP.
+Runs: 8 wirings x (150 main + 135 LR search) = 2,280, + 10 anchor = 2,290. 5 notebooks (one per dataset, 456 runs
+  each), same Kaggle inputs as Step 3a v2, 11-hour time guard with resume from attached partial results.
+
+4. CONTRASTS AND STATISTICS
+P2_w(u) = test NLL(M3D wiring w) - test NLL(M3P), same unit u. Cell value P2_X(u) = mean of its two wirings.
+3c-1 (key, d1 at fixed max degree): Dd(u) = 1/2 [ (P2_A - P2_C) + (P2_B - P2_D) ].
+  Success: 95% CI lower bound > 0 AND one-sided p < 0.05 after Holm (over 3c-1, 3c-2).
+  (No +0.05 minimum here: Step 3a's d1 0 vs 2 difference was about 0.05, so a 0.05 floor would make the test a coin
+  flip. This is stated now, before any run.)
+3c-2 (max degree at fixed d1): Dm(u) = 1/2 [ (P2_B - P2_A) + (P2_D - P2_C) ].
+  "MAX-DEGREE EFFECT" if two-sided p < 0.05 after Holm and the 95% CI excludes 0 (sign reported);
+  "NO MAX-DEGREE EFFECT" if the 90% CI lies inside +-0.05; otherwise "INCONCLUSIVE".
+CI: seed bootstrap (resample the 10 seeds with all their units), B = 20,000, numpy rng seed 1.
+p: exact sign-flip over the 10 seed means (one-sided for 3c-1, two-sided for 3c-2). Margin 0.05 nats.
+
+5. DECISION RULE (fixed now)
+D-d1:   3c-1 success AND 3c-2 not "MAX-DEGREE EFFECT" ->
+        "with C*, controls, edges, chain length, targets AND maximum degree held fixed, d1 still predicted the order of
+        the dephased penalty" (+ "max degree added no detectable effect" only if NO MAX-DEGREE EFFECT).
+D-both: 3c-1 success AND MAX-DEGREE EFFECT -> report both; d1 claim kept, max degree named as a second predictor.
+D-md:   3c-1 fails AND MAX-DEGREE EFFECT -> d1 claims in Gate 2 / Fix 10 / Step 3a must be reworded as
+        "the support pattern (d1 or maximum degree) predicted ..."; never "d1" alone.
+D-none: 3c-1 fails AND no max-degree effect -> d1 vs max degree remains unresolved (limitation stays).
+Stop rule: no new wirings, no new predictor, no re-run under the Step 3c name.
+
+6. VALIDITY CHECKS
+K1 M3D(p = 0) equals unitary < 1e-12. K2 PPT min eigenvalue > -1e-12. K3 at notebook start: support of the 8 selected
+  wirings recomputed (Gate 0 method) must give the d1, max degree, chain_len, cstar of the selection; else STOP.
+K4 closed form vs density simulator, random weights, each wiring: outputs < 1e-12, gradients < 1e-10; else STOP.
+Anchor repro (Section 3). Run level: stopped at max steps, non-finite, LR at grid edge (reported).
+Sensitivity (reported, no decision): without OrganAMNIST; per size; per dataset; each of the two wirings per cell alone.
+
+7. EXPLORATORY (no decision)
+- Interaction: (P2_A - P2_C) - (P2_B - P2_D).
+- Frozen fit from Step 3a (P2 = a + b d1, fitted on Step 3a units only) -> predicted P2 per cell vs observed.
+- Pooled post hoc regression over all M3D wirings run so far: P2 ~ d1 + max degree + sum of output degrees.
+- Within-cell spread (wiring 1 vs wiring 2).
+
+8. LIMITATIONS STATED NOW
+- Only d1 0 and 2, only max degree 3 and 4; 4 qubits, L = 2.
+- Sum of output degrees is higher in the max-degree-4 cells (B, D) than in A, C, so 3c-2 tests max degree together with
+  total degree, not max degree alone.
+- Cell D has only 2 candidates and cell C only 4 (all C rows have the same degree multiset).
+- Same LR grid as before (3e-3 edge often chosen); OrganAMNIST cache difference; M3P reused; closed-form training
+  checked against the density simulator by K4 only.
