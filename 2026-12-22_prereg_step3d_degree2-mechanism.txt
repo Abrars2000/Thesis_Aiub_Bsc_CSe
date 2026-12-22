@@ -1,0 +1,85 @@
+QCAL Step 3d: is the missing DEGREE-2 part the reason the unitary ring beats its dephased twin at 6 and 8 qubits?
+Pre-specified analysis plan. DRAFT written 22 Dec 2026, about 10:20 Dhaka, by Claude, after the no-training check
+(step3d_check, run by the user 22 Dec ~10:11 Dhaka, all checks C1-C6 passed) and BEFORE any Step 3d training.
+Status: DRAFT - waiting for the user's approval. Not deposited publicly (no OSF); the sha256 of this file is recorded
+when it is approved.
+
+1. Background (from earlier results; not re-tested here)
+- P1 = NLL(M3) - NLL(M3D): about 0 at 4 qubits, -0.109 at 6 qubits (follow-up C, q6), -0.117 at 8 qubits (Fix 11).
+- Step 3b (exploratory): trained M3 puts most logit energy at degree 2; trained M3D has none at 6/8 qubits.
+- Theorem 4 (step3d_theorem_degree2.md, proved; check C1): the dephased ring (L = 2) has NO Fourier term of degree <= 2
+  at n >= 6, at any weights. Proposition 13 (check C2): the unitary ring has degree-2 terms at n = 6, 8.
+- Lemma 5 (check C3, exact to 3e-16): the degree-2 part of any head output can be removed exactly with 2^n shifted
+  evaluations.
+Hypothesis H: the unitary advantage at 6/8 qubits (P1 < 0) comes from degree-2 Fourier terms that M3D cannot form.
+
+2. Models (all: ResNet-18 features, size 50, 2 layers, Z readout, A-lite training protocol as follow-up C / Fix 11)
+Reused, not re-run (same seeds, same protocol; checked by an anchor, Section 6):
+  M3, M3D, M3P at 6 qubits: follow-up C c_runs_q6_<ds>.csv;  at 8 qubits: Fix 11 c_runs_q8_<ds>.csv.
+New:
+  M3D+D2  M3D (closed form) + the 4 C(n,2) classical features cos/sin(x_i) * cos/sin(x_j), i < j (all degree-2 Fourier
+          functions of the angles x; check C4). Extra head weights start at 0, so at step 0 the model equals M3D with the
+          same seed. n = 6: 60 features, n = 8: 112.
+  M3D+D3  same, with the same NUMBER of degree-3 features (fixed random subset of all degree-3 cos/sin products, rng 2026,
+          list saved in c4_d3_index.csv). Negative control.
+  M3-D2   unitary M3 with its degree-2 part removed exactly (Lemma 5): output f - f_(2). Same parameters and initial
+          values as M3. 6 qubits only (8 qubits costs 5.5 s/step in check C6, about 3 h per run: not feasible).
+  M3W1, M3DW1, M3W2, M3DW2 (6 qubits): unitary and dephased versions of the two wirings selected by the fixed rule in
+          check C5: W1 = [(4,2),(1,4),(0,1),(5,0),(3,5),(2,3)] (dephased degrees 2,2,2,3,2,3), W2 = [(2,5),(3,2),(5,4),
+          (0,3),(1,0),(4,1)] (degrees 4,3,2,2,3,2). Both are C*, 6 CNOTs, d1 = 0. Both are 6-cycles (the same graph as
+          the ring) with a different CNOT order, so the M3D degree-2 terms come from gate order only. M3DW trained with
+          the exact closed form (check C5: equals the density simulator to 1.7e-16).
+
+3. Runs
+Datasets OrganA, Blood, Path; size 50; seeds 5, 13, 37, 71, 113, 211, 307, 607, 1009, 2027 (as q6 and Fix 11).
+Own LR per (dataset, model) from 3e-4 / 1e-3 / 3e-3, chosen by lowest mean validation NLL over sweep seeds 42 / 100 / 123
+(same grid and rule as q6 and Fix 11).
+  6 qubits: 7 new models x 30 main = 210, LR search 7 x 27 = 189 -> 399
+  8 qubits: 2 new models (M3D+D2, M3D+D3) x 30 = 60, LR search 54 -> 114
+  Anchors: 20 (Section 6).  Total 533 runs. 3 notebooks (one per dataset; each runs 6 then 8 qubits; resume-safe).
+Unit = (dataset, seed), 30 units per contrast. Test NLL, positive = first model worse.
+
+4. Pre-specified tests (seed bootstrap of the 10 seed means, B = 20000, rng 1; exact sign-flip over the 10 seed means,
+   two-sided; MARGIN 0.05)
+PRIMARY family, 6 qubits, Holm over 3:
+  S-1 (sufficiency)  G_S = NLL(M3D) - NLL(M3D+D2) > 0: 95% CI lower > 0 and Holm p < .05.
+  N-1 (necessity)    R   = NLL(M3-D2) - NLL(M3)   > 0: 95% CI lower > 0 and Holm p < .05.
+  C-1 (specificity)  G_C = NLL(M3D+D3) - NLL(M3D+D2) > 0: 95% CI lower > 0 and Holm p < .05.
+Closure parts (one-sided 95% bounds, no Holm, stated as such):
+  S-2  NLL(M3D+D2) - NLL(M3): 95% CI upper < +0.05 (adding degree 2 brings M3D to within 0.05 of M3, or better).
+  N-2  NLL(M3-D2) - NLL(M3D): 95% CI lower > -0.05 (without its degree-2 part, M3 is no more than 0.05 better than M3D).
+REPLICATION family, 8 qubits, Holm over 2: S-1 and C-1 as above (and S-2 as closure part).
+SECONDARY (6 qubits, one test): N-a  D_a = mean over W1, W2 of [P1(W) - P1(ring)] > 0 (95% CI lower > 0, sign-flip
+  p < .05), where P1(W) = NLL(M3W) - NLL(M3DW). Prediction: when the dephased twin can form degree-2 terms, the unitary
+  advantage shrinks. Descriptive: P1(W1), P1(W2) with 95% CIs, equivalence to 0 (90% CI inside +-0.05).
+
+5. Decision (written now)
+- MECHANISM SUPPORTED (6 qubits): S-1, S-2, N-1, N-2 and C-1 all pass.
+- SUFFICIENT ONLY: S-1, S-2, C-1 pass, N-1 or N-2 fails.
+- NOT SPECIFIC: S-1 passes but C-1 fails (any extra features help).
+- NOT SUPPORTED: S-1 fails.
+- 8 qubits: REPLICATED if S-1 and C-1 pass (Holm over 2) and S-2 holds; else NOT REPLICATED.
+Wording if SUPPORTED: "At 6 qubits, adding the degree-2 terms that the dephased twin provably lacks closed the gap to the
+unitary ring, removing them from the unitary ring removed its advantage, and a matched set of degree-3 terms did not
+close the gap." Never: "proves", "explains for all data", "entanglement causes", "coherence causes". The result says
+which function terms carry the gap in this setting, not which physical resource creates them.
+Failure of any part is reported as found, with no change of rules or models.
+
+6. Checks (stop on failure)
+K1 at step 0: M3D+D2 and M3D+D3 logits equal M3D logits (same seed) to < 1e-12 (float64 check).
+K2 M3-D2: Lemma 5 filter equals DFT degree part (< 1e-10) on random weights (as check C3); same initial weights as M3.
+K3 closed form = density for M3DW1/W2 (< 1e-12, as check C5); M3W uses the unitary TopoVQC simulator.
+K4 feature lists equal the saved check lists (D2 order, c4_d3_index.csv).
+Anchors (Blood copies): M3D ring re-run at the reused LR, size 50, 10 seeds: test NLL must equal c_runs_q6_bloodmnist.csv
+(6 qubits) and c_runs_q8_bloodmnist.csv (8 qubits) within 1e-6 in >= 8 seeds, the rest with the same best step
+(Fix 11 anchor rule), or mean |diff| < 0.01 and max < 0.05 (Fix 11 Addendum 1 float32 rule).
+Run-level: report converged, max_steps hits, non-finite NLL, and LR at the 3e-3 edge.
+
+7. Known limits (stated before results)
+- D2 features are RICHER than what M3 can form; S shows sufficiency of degree-2 terms, not that M3 uses the same ones.
+  N-1/N-2 tie the gap to M3's own degree-2 part.
+- M3-D2 also changes the training path (different function from step 0 onward); it is not M3 "frozen minus a part".
+- At 6 qubits M3D already has degree-3 terms, so D3 is a conservative control; at 8 qubits (lowest M3D degree 4) D3 adds
+  new terms too.
+- N-b (M3-D2) only at 6 qubits (cost). W1, W2 are 2 wirings, both 6-cycles; N-a is secondary.
+- Simulation only; 3 datasets; one size; reused M3/M3D runs from 10 and 17 Dec (anchor checks the reuse).
