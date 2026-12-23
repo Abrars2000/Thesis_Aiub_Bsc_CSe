@@ -1,0 +1,96 @@
+PRE-SPECIFIED ANALYSIS PLAN - Step 2: positive-control ladder for the dephased twin
+Written 23 Dec 2026 (Claude), after the no-training check and before any training of these tasks.
+STATUS: DRAFT, waiting for the user's approval. Not uploaded to any registry.
+
+0. QUESTION
+The twin control has mostly answered "no, the entangled circuit is not needed". Can it also answer "yes" when "yes"
+is the right answer? Three tasks with known answers are used, plus one task where "no" is the right answer.
+
+1. WHAT IS ALREADY KNOWN (disclosed)
+- No-training check, user run 23 Dec 2026 (results_check/): S0, L1, L2, L4, L5 pass; tasks A, B, C all GO.
+  L3 FAILED in part: with the 2-qubit ring and 2 layers, the 30 and 60 deg twins reach only 0.711 and 0.713 in the CHSH
+  game, not the predicted 0.75. No separable model went above 0.75. Task C therefore uses the one-CNOT circuit, where all
+  predictions held.
+- Gate 1 (16 Dec 2026), exploratory: M3 - M3D = -0.285 for {0,1} on ring L2, and +0.017 for {1,3}. Sections 2-5 test this
+  again on fresh seeds. The {1,2}, {2,3}, {0,3} targets were never trained.
+- Task 15 Stage 1: M3 - M3D = -0.693 on four pure Bell states. New in task B: the twin at 30, 60 and 90 deg.
+- M3D cannot succeed in A (Theorem 14), B (check L2) or C (separable bound). These losses are fixed by mathematics.
+  What training decides is whether M3 actually reaches its advantage, and what the trained angle twins do.
+
+2. MODELS
+M3 (unitary CNOT), M3P (no CNOT), M3D (Z-dephased control), T30, T60, T90 (control measured after each CNOT at 30/60/90
+deg). Within a seed all models get the same data and the same initial angles.
+
+3. TASK A - classical inputs, 4 qubits, ring, 2 layers
+Inputs x_i ~ Uniform[-pi, pi), frozen encoder (angle_i = x_i), readout <Z_q>, linear head.
+Label y ~ Bernoulli(sigmoid(5 * PROD_{i in T} cos(x_i + phi_i))), phi drawn per seed.
+Targets: "yes" targets {0,1}, {1,2}, {2,3}, {0,3} (M3 can build them, M3D cannot); "no" target {1,3} (both can).
+Train/val/test 500/500/5000. Adam, full batch, evaluation every 50 steps, early stopping on val NLL (patience 10),
+max 5000 steps, best-val checkpoint. Same as Gate 1.
+LR grid {1e-2, 3e-2, 1e-1} per model and target, lowest mean val NLL over sweep seeds 4901, 4902. (Gate 1 used
+{3e-3, 1e-2, 3e-2} and often chose the top edge, so the grid is moved up.)
+Main seeds 5001-5010 (never used before).
+Runs: 5 targets x 6 models x (10 main + 6 LR search) = 480.
+
+4. TASK B - joint measurement needed, 2 qubits, one CNOT
+Four Bell states mixed with noise, visibility v = 1.0 and 0.5, equal priors. Single-shot bitstring, 4 x 4 softmax table
+head, exact expected NLL as loss. Adam lr 0.05, 3000 steps. Each seed uses 5 random starts and keeps the lowest loss.
+Seeds 5101-5110. Units: 2 x 6 x 10 = 120 (600 short trainings).
+Predicted best accuracy: M3 (1+3v)/4; twin at angle t: v(1 + sin t)/2 + (1 - v)/4; M3P and M3D the same as t = 0.
+
+5. TASK C - entanglement needed, 2 qubits, one CNOT
+Start |00>, trainable local rotations, CNOT (with the twin's measurement), THEN x enters by a trainable RY table on qubit 0
+and y by one on qubit 1, single-shot readout (a, b). x, y, r are fair bits. Label = (x AND y) XOR r. The head sees only
+the bit a XOR b XOR r (2 x 2 softmax table). It never sees x, y, r, a or b separately.
+Exact expected NLL as loss; optimiser, starts and seed rule as in B; seeds 5201-5210. Units: 6 x 10 = 60 (300 short trainings).
+Bounds: any model whose state is separable: win rate <= 0.75, NLL >= 0.5623. M3: 0.8536, 0.4165.
+
+6. PRIMARY TESTS (negative = M3 better; margin 0.05 nats as in the main study)
+Contrast per seed = test NLL(M3) - test NLL(comparison model).
+  P-A1..A4  M3 - M3D for {0,1}, {1,2}, {2,3}, {0,3}
+  P-B       M3 - M3D at v = 1.0
+  P-C       M3 - best separable model (per seed, the lowest NLL among M3P, M3D, T30, T60, T90)
+Each succeeds if mean < -0.05, 95% CI upper bound < 0, and Holm p < 0.05 over the six tests.
+  P-NO      M3 - M3D for {1,3}: 90% CI inside [-0.05, +0.05]
+CI: seed bootstrap, B = 20000, numpy rng 1. p: exact two-sided sign flip over 10 seeds.
+Hard bound in C: every separable run must have win rate <= 0.75 + 1e-6. A violation is a code error: stop, no verdict.
+
+VERDICT
+  PASS     all six "yes" tests succeed and P-NO succeeds.
+  PARTIAL  P-NO and P-C succeed, but at least one of A1-A4 or B fails (name which).
+  FAIL     anything else.
+A FAIL or PARTIAL is reported as it stands. No tuning and no second attempt under this name.
+
+7. SECONDARY TESTS - which angle recovers which pattern (task A; Holm over the four)
+The check gave the best share of the target each twin can explain (R2):
+            {0,1}   {1,2}   {2,3}   {0,3}
+    T30     0.143   0.250   0.923   0.031
+    T60     0.600   0.750   0.571   0.915
+    T90     0       0       0       0
+Forward predictions on trained models: NLL(T60) < NLL(T30) for {0,1}, {1,2}, {0,3}; NLL(T30) < NLL(T60) for {2,3}.
+Each succeeds if the 95% CI excludes 0 in the predicted direction and Holm p < 0.05.
+Also, T90 - M3D on the four "yes" targets: 90% CI inside [-0.05, +0.05] each (uncorrected).
+Task B: mean trained accuracy within 0.01 of the formula in Section 4 for each of the 12 cells.
+
+8. DESCRIPTIVE ONLY
+Recovered share (M3D - T)/(M3D - M3) per angle; gap to the Bayes entropy; accuracy; LR at grid edges; runs stopped at
+5000 steps; a 5000-shot sampled estimate in B and C; spread over the 5 starts.
+
+9. CHECKS BEFORE TRAINING (stop on failure)
+K1 theta = 0 equals M3D (< 1e-12). K2 fast twin equals the density simulator (< 1e-12). K3 one-CNOT twin states and M3D/M3P
+states in C are PPT (> -1e-10). K4 hand-set CHSH angles give 0.8536 for M3. K5 label balance 0.35-0.65 in A.
+
+10. WHAT MAY BE CLAIMED
+PASS allows: "On constructed tasks whose answer is known, the control reports a need for the coherent gate when there is one
+and no need when there is none. In a CHSH-type game every separable twin stays below the entangled circuit."
+Not allowed: that medical images need entanglement; "quantum advantage"; that M3D winning or losing on real data is
+explained by these tasks. In A the missing ingredient is NOT shown to be entanglement if an angle twin recovers the target.
+
+11. LIMITATIONS STATED NOW
+- All tasks are constructed; labels lie inside M3's function class. The outcome for M3D is fixed by theory.
+- B and C train on exact probabilities, so their CIs show optimisation spread, not data sampling.
+- B and C use 2 qubits and one CNOT, not the 4-qubit ring of the main study.
+- C needs single-shot readout and inputs that enter after the CNOT, unlike the main study.
+- Bell, CHSH and Tsirelson results are textbook physics; using them to calibrate this control is the contribution, and
+  a literature search for the same idea in QML is still to be done.
+- Simulation only.
